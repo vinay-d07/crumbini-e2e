@@ -3,7 +3,7 @@ import Link from 'next/link'
 import {
   COURIER_LABELS, ORDER_STATUS_INFO, formatDeliveryDate, formatMoney, formatSlot,
 } from '@crumbini/core'
-import { listAdminOrders, type OrderFilter } from '@crumbini/db'
+import { countUnverified, listAdminOrders, type OrderFilter } from '@crumbini/db'
 import { AutoRefresh } from '@/components/AutoRefresh'
 import { requireAdmin } from '@/lib/auth'
 import { kitchenStamp } from '@/lib/dates'
@@ -11,7 +11,8 @@ import { kitchenStamp } from '@/lib/dates'
 export const metadata: Metadata = { title: 'Orders' }
 
 const VIEWS: { id: OrderFilter; label: string; empty: string }[] = [
-  { id: 'open', label: 'Open', empty: 'No open orders. New ones appear here on their own.' },
+  { id: 'unverified', label: 'Payment not verified', empty: 'Nothing waiting to be verified. New orders appear here on their own.' },
+  { id: 'verified', label: 'Payment verified', empty: 'No verified orders in progress.' },
   { id: 'delivered', label: 'Delivered', empty: 'No delivered orders yet.' },
   { id: 'cancelled', label: 'Cancelled', empty: 'No cancelled orders.' },
 ]
@@ -20,7 +21,7 @@ export default async function OrdersPage({ searchParams }: PageProps<'/'>) {
   await requireAdmin()
   const wanted = (await searchParams).view
   const view = VIEWS.find((v) => v.id === wanted) ?? VIEWS[0]!
-  const orders = await listAdminOrders(view.id)
+  const [orders, waiting] = await Promise.all([listAdminOrders(view.id), countUnverified()])
 
   return (
     <>
@@ -33,9 +34,9 @@ export default async function OrdersPage({ searchParams }: PageProps<'/'>) {
         {VIEWS.map((v) => (
           <Link
             key={v.id} className="chip" aria-current={v.id === view.id ? 'page' : undefined}
-            href={v.id === 'open' ? '/' : `/?view=${v.id}`}
+            href={v.id === 'unverified' ? '/' : `/?view=${v.id}`}
           >
-            {v.label}
+            {v.label}{v.id === 'unverified' && waiting > 0 ? ` (${waiting})` : ''}
           </Link>
         ))}
       </nav>
@@ -66,7 +67,7 @@ export default async function OrdersPage({ searchParams }: PageProps<'/'>) {
                 </span>
                 <span>
                   <strong>{formatMoney(order.totals.total)}</strong>
-                  <small>Unpaid (demo)</small>
+                  <small>{order.paymentStatus === 'verified' ? 'Payment verified' : 'Not verified'}</small>
                 </span>
               </Link>
             </li>

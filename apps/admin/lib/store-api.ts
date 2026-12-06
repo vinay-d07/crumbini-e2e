@@ -27,9 +27,9 @@ export async function storeRoute(request: Request, work: () => Promise<Response>
   }
 }
 
-export async function body(request: Request): Promise<Record<string, unknown>> {
+export async function body(request: Request, maxBytes = 64 * 1024): Promise<Record<string, unknown>> {
   const raw = await request.text()
-  if (raw.length > 64 * 1024) throw new InputError('That request is too large.')
+  if (raw.length > maxBytes) throw new InputError('That request is too large.')
   try {
     const value: unknown = JSON.parse(raw)
     if (value && typeof value === 'object') return value as Record<string, unknown>

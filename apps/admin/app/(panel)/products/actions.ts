@@ -44,6 +44,7 @@ function readForm(data: FormData): ProductInput {
     tags: list(data, 'tags'),
     allergens: list(data, 'allergens'),
     weight: text(data, 'weight'),
+    weightGrams: wholeNumber(data, 'weightGrams'),
     isBestseller: data.has('isBestseller'),
     isNew: data.has('isNew'),
     isEggless: data.has('isEggless'),

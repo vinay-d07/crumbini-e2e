@@ -15,6 +15,12 @@ export const wholeNumber = (data: FormData, name: string): number => {
   return /^\d{1,6}$/.test(value) ? Number(value) : NaN
 }
 
+/** A number with an optional decimal part, such as 3 or 1.3. NaN if unreadable. */
+export const decimal = (data: FormData, name: string): number => {
+  const value = text(data, name).trim()
+  return /^-?\d{1,7}(\.\d{1,6})?$/.test(value) ? Number(value) : NaN
+}
+
 /** "129" or "129.50" rupees to paise, without floating-point rounding. NaN if unreadable. */
 export function paise(value: string): number {
   const match = /^(-)?(\d{1,7})(?:\.(\d{1,2}))?$/.exec(value.trim().replace(/[₹,\s]/g, ''))

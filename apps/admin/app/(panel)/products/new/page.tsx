@@ -12,7 +12,7 @@ export default async function NewProductPage() {
   const [categories, products] = await Promise.all([listCategories(), listProducts()])
   const last = products.reduce((most, p) => Math.max(most, p.sortOrder), 0)
   const blank: ProductDraft = {
-    name: '', category: '', price: '', shortDescription: '', description: '', tags: '', allergens: '', weight: '',
+    name: '', category: '', price: '', shortDescription: '', description: '', tags: '', allergens: '', weight: '', weightGrams: '500',
     isBestseller: false, isNew: false, isEggless: false, inStock: true, postable: false, vehicle: 'bike',
     leadTimeDays: '0', sortOrder: String(last + 10), art: 'wink', tone: 'pink', photo: '', options: [],
   }

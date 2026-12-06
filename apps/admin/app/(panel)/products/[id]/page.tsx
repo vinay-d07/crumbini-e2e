@@ -24,6 +24,7 @@ export default async function EditProductPage({ params }: PageProps<'/products/[
     tags: doc.tags.join(', '),
     allergens: doc.allergens.join(', '),
     weight: doc.weight,
+    weightGrams: String(doc.weightGrams ?? 500),
     isBestseller: doc.isBestseller ?? false,
     isNew: doc.isNew ?? false,
     isEggless: doc.isEggless ?? false,

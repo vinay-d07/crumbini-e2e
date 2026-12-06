@@ -28,6 +28,7 @@ export interface ProductDraft {
   tags: string
   allergens: string
   weight: string
+  weightGrams: string
   isBestseller: boolean
   isNew: boolean
   isEggless: boolean
@@ -113,6 +114,9 @@ export function ProductForm({ action, product, categories, arts, tones, submit }
         </Field>
         <Field name="weight" label="Weight or pack size" error={errors.weight}>
           <input {...input('weight')} maxLength={40} />
+        </Field>
+        <Field name="weightGrams" label="Weight for posting (grams)" error={errors.weightGrams} hint="Used for the India Post fee.">
+          <input {...input('weightGrams')} inputMode="numeric" />
         </Field>
         <Field name="allergens" label="Allergens" error={errors.allergens} hint="Separate with commas.">
           <input {...input('allergens')} />

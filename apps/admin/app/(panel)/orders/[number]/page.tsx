@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import {
-  COURIER_LABELS, ORDER_STATUS_INFO, PAYMENT_METHODS, advanceBlocker, canCancel, canChangeCourier,
-  formatDeliveryDate, formatMoney, formatSlot, nextStatus, normaliseOrderId,
+  COURIER_LABELS, ORDER_STATUS_INFO, advanceBlocker, canCancel, canChangeCourier,
+  formatDeliveryDate, formatMoney, formatSlot, laterStatuses, nextStatus, normaliseOrderId, whatsappUrl,
 } from '@crumbini/core'
 import { getAdminOrder } from '@crumbini/db'
 import { ActionForm } from '@/components/ActionForm'
@@ -11,7 +11,7 @@ import { CopyButton } from '@/components/CopyButton'
 import { CourierForm } from '@/components/CourierForm'
 import { requireAdmin } from '@/lib/auth'
 import { kitchenStamp } from '@/lib/dates'
-import { cancel, chooseCourier, moveOn, saveTracking } from './actions'
+import { cancel, chooseCourier, moveOn, resendEmail, saveTracking, verify } from './actions'
 
 export const metadata: Metadata = { title: 'Order' }
 
@@ -22,12 +22,17 @@ export default async function OrderPage({ params }: PageProps<'/orders/[number]'
 
   const { delivery } = order
   const next = nextStatus(order.status)
-  const blocker = next ? advanceBlocker(order) : null
+  const moves = laterStatuses(order.status).map((target) => ({ target, blocker: advanceBlocker(order, target) }))
   const address = [order.address.line, order.address.city, order.address.state, order.address.pincode]
     .filter(Boolean)
     .join(', ')
   const storefront = process.env.STOREFRONT_URL?.replace(/\/$/, '') || 'http://localhost:3000'
-  const payment = PAYMENT_METHODS.find((m) => m.id === order.payment)?.label
+  const verified = order.paymentStatus === 'verified'
+  const thanks = whatsappUrl(
+    `91${order.customer.phone}`,
+    `Hi ${order.customer.name}! We have received your payment of ${formatMoney(order.totals.total)} for order ${order.id}. ` +
+    `Your order is confirmed. Track it here: ${storefront}/orders/${order.trackingToken}`,
+  )
 
   const facts: [string, string][] = [
     ['Customer', order.customer.name],
@@ -45,7 +50,7 @@ export default async function OrderPage({ params }: PageProps<'/orders/[number]'
         <h1>{order.id}</h1>
         <span>
           <span className="tag">{ORDER_STATUS_INFO[order.status].label}</span>{' '}
-          <span className="tag tag-alert">Unpaid (demo)</span>
+          <span className={verified ? 'tag' : 'tag tag-alert'}>{verified ? 'Payment verified' : 'Payment not verified'}</span>
         </span>
       </div>
 
@@ -73,12 +78,18 @@ export default async function OrderPage({ params }: PageProps<'/orders/[number]'
             {order.note && <p className="warning">Note for the baker: {order.note}</p>}
             <dl className="sums">
               <div><dt>Subtotal</dt><dd>{formatMoney(order.totals.subtotal)}</dd></div>
-              <div><dt>Delivery</dt><dd>{formatMoney(order.totals.delivery)}</dd></div>
+              {order.totals.discount > 0 && (
+                <div><dt>Coupon {order.coupon}</dt><dd>−{formatMoney(order.totals.discount)}</dd></div>
+              )}
+              <div>
+                <dt>Delivery{order.distanceKm !== null ? ` (${order.distanceKm} km)` : ''}</dt>
+                <dd>{formatMoney(order.totals.delivery)}</dd>
+              </div>
               <div><dt>Taxes</dt><dd>{formatMoney(order.totals.tax)}</dd></div>
               {order.totals.rounding !== 0 && (
                 <div><dt>Rounding</dt><dd>{formatMoney(order.totals.rounding)}</dd></div>
               )}
-              <div><dt>Total ({payment}, not charged)</dt><dd>{formatMoney(order.totals.total)}</dd></div>
+              <div><dt>Total (UPI)</dt><dd>{formatMoney(order.totals.total)}</dd></div>
             </dl>
           </section>
 
@@ -109,16 +120,51 @@ export default async function OrderPage({ params }: PageProps<'/orders/[number]'
         </div>
 
         <div className="stack">
+          <section className="card stack" aria-labelledby="pay-title">
+            <h2 id="pay-title">Payment</h2>
+            <p>
+              Customer says they paid <strong>{formatMoney(order.totals.total)}</strong>.
+              {order.utr ? <> UTR: <strong>{order.utr}</strong></> : <> No UTR given.</>}
+            </p>
+            {order.proofUrl ? (
+              <a href={order.proofUrl} target="_blank" rel="noreferrer noopener">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={order.proofUrl} alt={`Payment screenshot for ${order.id}`} style={{ maxWidth: '100%', maxHeight: 420, borderRadius: 8 }} />
+              </a>
+            ) : <p className="warning">No screenshot was saved for this order.</p>}
+            <p className="muted">Check the amount and UTR in your bank app before verifying.</p>
+            {verified ? (
+              <>
+                <p>Verified{order.verifiedBy ? ` by ${order.verifiedBy}` : ''}{order.verifiedAt ? ` · ${kitchenStamp(order.verifiedAt)}` : ''}.</p>
+                <a className="btn btn-sm btn-primary" href={thanks} target="_blank" rel="noreferrer noopener">
+                  Send WhatsApp confirmation
+                </a>
+                <ActionForm submit="Email the confirmation again" action={resendEmail.bind(null, order.id)} />
+              </>
+            ) : order.status === 'cancelled' ? null : (
+              <ActionForm
+                primary submit="Mark payment verified"
+                confirm={`Mark ${formatMoney(order.totals.total)} as received for ${order.id}? ${order.customer.name} will be emailed.`}
+                action={verify.bind(null, order.id)}
+              />
+            )}
+          </section>
+
           <section className="card stack" aria-labelledby="status-title">
             <h2 id="status-title">Status</h2>
             {next ? (
-              blocker ? <p>{blocker}</p> : (
-                <ActionForm
-                  key={order.status} primary
-                  submit={`Mark as “${ORDER_STATUS_INFO[next].label}”`}
-                  action={moveOn.bind(null, order.id, order.status)}
-                />
-              )
+              <>
+                <p className="muted">Move the order forward, or jump straight to a later step.</p>
+                {moves.map(({ target, blocker }, i) => blocker ? (
+                  <p key={target}><strong>{ORDER_STATUS_INFO[target].label}:</strong> {blocker}</p>
+                ) : (
+                  <ActionForm
+                    key={`${order.status}-${target}`} primary={i === 0}
+                    submit={`Mark as “${ORDER_STATUS_INFO[target].label}”`}
+                    action={moveOn.bind(null, order.id, order.status, target)}
+                  />
+                ))}
+              </>
             ) : (
               <p>This order is {ORDER_STATUS_INFO[order.status].label.toLowerCase()}.</p>
             )}
