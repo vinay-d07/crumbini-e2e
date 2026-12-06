@@ -209,7 +209,7 @@
   }
 }
 
-/* ---------- Photo strip ---------- */
+/* ---------- Review strip ---------- */
 .strip {
   overflow: hidden;
   padding-block: 8px;
@@ -218,7 +218,7 @@
 .strip-track {
   display: flex;
   width: max-content;
-  animation: strip 70s linear infinite;
+  animation: strip 60s linear infinite;
 }
 
 .strip:hover .strip-track {
@@ -228,12 +228,51 @@
 .strip-row {
   display: flex;
   gap: 16px;
-  padding-right: 16px;
+  margin: 0;
+  padding: 0 16px 0 0;
+  list-style: none;
 }
 
 .strip-tile {
   flex: none;
-  width: clamp(190px, 26vw, 320px);
+  width: clamp(260px, 30vw, 380px);
+}
+
+.review-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--cream);
+}
+
+.review-stars {
+  color: var(--red);
+  font-size: 1.05rem;
+  letter-spacing: 0.12em;
+}
+
+.review-card blockquote {
+  flex: 1;
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.review-name {
+  font-weight: 800;
+}
+
+.review-source {
+  margin-top: -8px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 @keyframes strip {

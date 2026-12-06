@@ -26,5 +26,23 @@
     "playwright": "^1.65.1",
     "sharp": "^0.35.5",
     "turbo": "^2.11.13"
-  }
+  },
+  "version": "1.0.0",
+  "description": "Pre-order shop and kitchen admin for the Ms. Crumbini cloud kitchen. The specification is in `SRS.MD`.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vinay-d07/crumbini-e2e.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/vinay-d07/crumbini-e2e/issues"
+  },
+  "homepage": "https://github.com/vinay-d07/crumbini-e2e#readme"
 }
