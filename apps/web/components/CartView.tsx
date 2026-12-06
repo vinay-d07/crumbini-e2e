@@ -34,8 +34,10 @@ export function CartView() {
       <div className="card"><BagLines lines={lines} /></div>
       <aside className="card summary" aria-labelledby="summary-title">
         <h2 id="summary-title" className="summary-title">Order summary</h2>
-        <OrderTotals totals={totals} settings={settings} />
-        <Link href="/checkout" className="btn btn-primary btn-block">Go to checkout</Link>
+        <OrderTotals totals={totals} settings={settings} deliveryText="Added at checkout" />
+        {settings.storeClosed.closed
+          ? <p className="notice" role="status">{settings.storeClosed.message}</p>
+          : <Link href="/checkout" className="btn btn-primary btn-block">Go to checkout</Link>}
         <Link href="/menu" className="btn btn-block">Keep shopping</Link>
       </aside>
     </div>

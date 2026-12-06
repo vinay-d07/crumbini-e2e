@@ -3,7 +3,7 @@
 // Everything the browser can ask the shop to save or look up. The admin app
 // checks every value again; nothing here is trusted just because it arrived.
 import { headers } from 'next/headers'
-import type { Order, OrderRequest, PartyEnquiryInput } from '@crumbini/core'
+import type { DeliveryQuote, DeliveryMethod, Order, OrderRequest, PartyEnquiryInput, Totals } from '@crumbini/core'
 import { ApiError, adminJson } from '@/lib/api'
 
 async function send<T>(path: string, body: unknown): Promise<T> {
@@ -39,6 +39,48 @@ export async function placeOrder(request: OrderRequest): Promise<PlaceOrderResul
     }
   } catch (error) {
     return { ok: false, message: publicMessage(error, UNREACHABLE), refresh: false }
+  }
+}
+
+export type QuoteResult =
+  | {
+      ok: true
+      delivery: DeliveryQuote
+      totals: Totals
+      closed: boolean
+      coupon: { ok: true; code: string; label: string } | { ok: false; code: string; message: string } | null
+    }
+  | { ok: false; message: string }
+
+export interface QuoteRequest {
+  lines: OrderRequest['lines']
+  deliveryMethod: DeliveryMethod
+  pincode: string
+  address: string
+  city: string
+  state: string
+  phone: string
+  couponCode: string
+}
+
+/** The delivery fee and coupon, worked out by the kitchen's server. */
+export async function quoteOrder(request: QuoteRequest): Promise<QuoteResult> {
+  try {
+    return { ok: true, ...(await send<Omit<Extract<QuoteResult, { ok: true }>, 'ok'>>('/quote', request)) }
+  } catch (error) {
+    return { ok: false, message: publicMessage(error, 'We could not work out the delivery fee. Please try again.') }
+  }
+}
+
+export type ProofResult = { ok: true; url: string } | { ok: false; message: string }
+
+/** Saves the payment screenshot (a data URL the browser already shrank). */
+export async function uploadProof(image: string): Promise<ProofResult> {
+  try {
+    const { url } = await send<{ url: string }>('/proof', { image })
+    return { ok: true, url }
+  } catch (error) {
+    return { ok: false, message: publicMessage(error, 'We could not save your screenshot. Please try again.') }
   }
 }
 

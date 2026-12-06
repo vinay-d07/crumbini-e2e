@@ -6,6 +6,7 @@ import { BagBar } from '@/components/BagBar'
 import { BagDrawer } from '@/components/BagDrawer'
 import { Footer } from '@/components/Footer'
 import { Header } from '@/components/Header'
+import { StoreClosedBanner } from '@/components/StoreClosedBanner'
 import { StoreProvider } from '@/components/StoreProvider'
 import { Toast } from '@/components/Toast'
 import { getMenu, getSettings } from '@/lib/data'
@@ -57,6 +58,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </noscript>
         <a href="#main" className="skip-link">Skip to main content</a>
         <StoreProvider catalog={catalog} menuAvailable={menu !== null} settings={settings}>
+          <StoreClosedBanner />
           <Header />
           <main id="main" tabIndex={-1}>{children}</main>
           <Footer settings={settings} />

@@ -11,6 +11,7 @@ import { useBag } from './StoreProvider'
 
 const LINKS = [
   { href: '/menu', label: 'Menu' },
+  { href: '/hampers', label: 'Gift hampers' },
   { href: '/party-orders', label: 'Party orders' },
   { href: '/about', label: 'About' },
   { href: '/contact', label: 'Contact' },

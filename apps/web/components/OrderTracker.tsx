@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import {
-  COURIER_LABELS, ORDER_STATUS_INFO, ORDER_STEPS, PAYMENT_METHODS, formatDeliveryDate, formatMoney, formatSlot,
-  storeSettings, type Order,
+  COURIER_LABELS, ORDER_STATUS_INFO, ORDER_STEPS, formatDeliveryDate, formatMoney, formatSlot,
+  storeSettings, whatsappUrl, type Order,
 } from '@crumbini/core'
 import { Art, CheckIcon, EmptyState, OrderTotals } from '@crumbini/ui'
 import { RememberOrder } from './RememberOrder'
@@ -20,7 +20,11 @@ export function OrderTracker({ order, token, fresh }: { order: Order | null; tok
 
   const status = ORDER_STATUS_INFO[order.status]
   const current = (ORDER_STEPS as readonly string[]).indexOf(order.status)
-  const payment = PAYMENT_METHODS.find((m) => m.id === order.payment)?.label
+  const verified = order.paymentStatus === 'verified'
+  const nudge = whatsappUrl(
+    storeSettings.contact.whatsapp,
+    `Hi Ms. Crumbini! I have paid ${formatMoney(order.totals.total)} for order ${order.id}.${order.utr ? ` UTR: ${order.utr}.` : ''} Sending my payment screenshot here.`,
+  )
   const { courier, trackingUrl, consignmentNumber } = order.delivery
   const address = [order.address.line, order.address.city, order.address.state, order.address.pincode]
     .filter(Boolean)
@@ -32,7 +36,7 @@ export function OrderTracker({ order, token, fresh }: { order: Order | null; tok
       {fresh && (
         <div className="fresh-banner" role="status">
           <strong>You&apos;ve got great taste!</strong>
-          Order confirmed. A receipt is on its way to {order.customer.email}.
+          Order received. We are checking your payment and will confirm by email at {order.customer.email}.
         </div>
       )}
       <p className="eyebrow">Order {order.id}</p>
@@ -98,7 +102,15 @@ export function OrderTracker({ order, token, fresh }: { order: Order | null; tok
             )}
             <div>
               <dt>Payment</dt>
-              <dd>{payment} (demo, not charged)</dd>
+              <dd>
+                UPI · {verified ? 'Payment verified. Thank you!' : 'We are checking your payment'}
+                {!verified && (
+                  <>
+                    {' · '}
+                    <a className="text-link" href={nudge} target="_blank" rel="noreferrer">Send to WhatsApp</a>
+                  </>
+                )}
+              </dd>
             </div>
             {order.note && (
               <div>

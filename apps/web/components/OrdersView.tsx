@@ -98,6 +98,11 @@ export function OrdersView() {
                       {ORDER_STATUS_INFO[order.status].label} ·{' '}
                       {order.slot ? formatDeliveryDate(order.slot.date) : 'By post'}
                     </span>
+                    {order.status !== 'cancelled' && (
+                      <span className={order.paymentStatus === 'verified' ? 'pay-badge is-verified' : 'pay-badge is-waiting'}>
+                        {order.paymentStatus === 'verified' ? 'Payment verified' : 'Payment being checked'}
+                      </span>
+                    )}
                   </div>
                   <span className="order-row-total">{formatMoney(order.totals.total)}</span>
                   <ArrowRightIcon className="order-row-arrow" />

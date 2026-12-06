@@ -18,6 +18,8 @@ const config: NextConfig = {
   // Pages render per request. Sending titles with the page, not after it, means a
   // refresh never leaves the tab briefly untitled (checkout refreshes to reprice).
   htmlLimitedBots: /.*/,
+  // Room for the payment screenshot, which the browser shrinks first.
+  experimental: { serverActions: { bodySizeLimit: '4mb' } },
 }
 
 export default config

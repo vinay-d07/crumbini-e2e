@@ -64,11 +64,13 @@ export interface CheckoutDraft {
   slotId: string
   note: string
   payment: 'upi' | 'card' | 'cod'
+  deliveryMethod: 'porter' | 'india_post'
+  utr: string
 }
 
 const emptyDraft: CheckoutDraft = {
   name: '', phone: '', email: '', address: '', city: '', state: '', pincode: '', date: '', slotId: '', note: '',
-  payment: 'upi',
+  payment: 'upi', deliveryMethod: 'porter', utr: '',
 }
 
 interface DraftState {

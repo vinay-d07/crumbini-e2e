@@ -69,8 +69,8 @@ export function useBag() {
     }
     const count = lines.reduce((sum, l) => sum + l.quantity, 0)
     const subtotal = lines.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0)
-    // The bag shows Bengaluru delivery; checkout reprices once the pincode is known.
-    const totals = computeTotals(subtotal, pricingFor(settings, 'local'))
+    // Delivery depends on the address, so the bag leaves it out; checkout adds it.
+    const totals = computeTotals(subtotal, { ...pricingFor(settings, 'local'), deliveryFee: 0 })
     return { lines, count, subtotal, totals, hydrated }
   }, [stored, catalog, settings, hydrated])
 }

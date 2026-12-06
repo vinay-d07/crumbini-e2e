@@ -35,6 +35,16 @@ export default async function ProductPage({ params }: PageProps<'/product/[slug]
                 options: product.options, inStock: product.inStock,
               }}
             />
+            {product.hamper && (
+              <div>
+                <h2 className="pdp-title" style={{ fontSize: '1.1rem' }}>What&apos;s inside</h2>
+                <ul className="pdp-facts">
+                  {product.hamper.items.map((item) => (
+                    <li key={item.name}>{item.quantity} × {item.name}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <ul className="pdp-facts">
               <li><strong>Weight:</strong> {product.weight}</li>
               <li><strong>Contains:</strong> {product.allergens.join(', ')}</li>

@@ -77,7 +77,7 @@ function DrawerPanel() {
               <BagLines lines={lines} onNavigate={close} />
             </div>
             <div className="drawer-foot">
-              <OrderTotals totals={totals} settings={settings} />
+              <OrderTotals totals={totals} settings={settings} deliveryText="Added at checkout" />
               <Link href="/checkout" className="btn btn-primary btn-block" onClick={close}>Go to checkout</Link>
               <Link href="/cart" className="drawer-link" onClick={close}>View full bag</Link>
             </div>

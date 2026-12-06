@@ -14,7 +14,8 @@ const delta = (paise: number) => `${paise > 0 ? '+' : '−'}${formatMoney(Math.a
 export function BuyPanel({ product }: { product: Buyable }) {
   const [selections, setSelections] = useState(() => defaultSelections(product))
   const [quantity, setQuantity] = useState(1)
-  const { hydrated } = useStore()
+  const { hydrated, settings } = useStore()
+  const closed = settings.storeClosed.closed
   const add = useBagStore((s) => s.add)
   const showToast = useUiStore((s) => s.showToast)
   const { unitPrice } = priceSelection(product, selections)
@@ -50,13 +51,13 @@ export function BuyPanel({ product }: { product: Buyable }) {
         <button
           type="button"
           className="btn btn-primary pdp-add"
-          disabled={!product.inStock || !hydrated}
+          disabled={!product.inStock || !hydrated || closed}
           onClick={() => {
             add(product.id, selections, { name: product.name, unitPrice }, quantity)
             showToast(product.name)
           }}
         >
-          {product.inStock ? 'Add to bag' : 'Sold out today'}
+          {closed ? 'Shop is closed' : product.inStock ? 'Add to bag' : 'Sold out today'}
         </button>
       </div>
     </>

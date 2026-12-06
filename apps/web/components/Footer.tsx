@@ -15,6 +15,7 @@ export function Footer({ settings }: { settings: StoreSettings }) {
           <nav className="footer-col" aria-label="Shop">
             <h3>Shop</h3>
             <Link href="/menu">Full menu</Link>
+            <Link href="/hampers">Gift hampers &amp; combos</Link>
             <Link href="/menu?category=cakes">Celebration cakes</Link>
             <Link href="/menu?category=cookies">Cookie boxes</Link>
             <Link href="/menu?eggless=1">Eggless picks</Link>
