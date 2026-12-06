@@ -52,6 +52,7 @@ export const productInputSchema = z.object({
   tags: words('tag'),
   allergens: words('allergen').min(1, 'List the allergens.'),
   weight: text(40, 'weight').min(1, 'Add the weight or pack size.'),
+  weightGrams: z.number('Enter the weight in grams.').int().min(1).max(30_000).default(500),
   isBestseller: z.boolean(),
   isNew: z.boolean(),
   isEggless: z.boolean(),
@@ -145,17 +146,6 @@ export async function listProducts(): Promise<ProductDoc[]> {
 export async function getProductDoc(id: string): Promise<ProductDoc | null> {
   const { products } = await collections()
   return products.findOne({ _id: id })
-}
-
-/** What customers can see: nothing archived, and nothing in an archived category. */
-export async function getMenu(): Promise<{ categories: Category[]; products: Product[] }> {
-  const [categories, products] = await Promise.all([listCategories(), listProducts()])
-  const live = categories.filter((c) => !c.archived)
-  const ids = new Set(live.map((c) => c._id))
-  return {
-    categories: live.map(toCategory),
-    products: products.filter((p) => !p.archived && ids.has(p.category)).map(toProduct),
-  }
 }
 
 export async function createProduct(input: unknown): Promise<string> {

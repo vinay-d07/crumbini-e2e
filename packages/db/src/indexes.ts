@@ -10,6 +10,11 @@ export async function ensureIndexes(): Promise<void> {
     c.orders.createIndex({ idempotencyKey: 1 }, { unique: true }),
     c.orders.createIndex({ createdAt: -1 }),
     c.orders.createIndex({ status: 1, createdAt: -1 }),
+    c.hampers.createIndex({ slug: 1 }, { unique: true }),
+    c.hampers.createIndex({ sortOrder: 1 }),
+    c.orders.createIndex({ coupon: 1, 'customer.phone': 1 }),
+    c.orders.createIndex({ paymentStatus: 1, status: 1, createdAt: -1 }),
+    c.geo.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     c.enquiries.createIndex({ createdAt: -1 }),
     c.admins.createIndex({ email: 1 }, { unique: true }),
     // MongoDB removes these once their time has passed.

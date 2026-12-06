@@ -22,8 +22,13 @@ export function Stepper({ value, min = 1, max = 50, label, onChange }: {
   )
 }
 
-export function OrderTotals({ totals, settings }: { totals: Totals; settings: PricingSettings }) {
-  const missing = amountToFreeDelivery(totals.subtotal, settings)
+export function OrderTotals({ totals, settings, deliveryText }: {
+  totals: Totals
+  settings: PricingSettings
+  /** Replaces the delivery amount, for example "At checkout" before an address is known. */
+  deliveryText?: string
+}) {
+  const missing = deliveryText ? 0 : amountToFreeDelivery(totals.subtotal, settings)
   return (
     <div className="totals">
       {missing > 0 && (
@@ -36,7 +41,8 @@ export function OrderTotals({ totals, settings }: { totals: Totals; settings: Pr
       )}
       <dl>
         <div><dt>Subtotal</dt><dd>{formatMoney(totals.subtotal)}</dd></div>
-        <div><dt>Delivery</dt><dd>{totals.delivery === 0 ? 'Free' : formatMoney(totals.delivery)}</dd></div>
+        <div><dt>Delivery</dt><dd>{deliveryText ?? (totals.delivery === 0 ? 'Free' : formatMoney(totals.delivery))}</dd></div>
+        {totals.discount > 0 && <div><dt>Coupon</dt><dd>−{formatMoney(totals.discount)}</dd></div>}
         <div><dt>Taxes ({settings.taxPercent}%)</dt><dd>{formatMoney(totals.tax)}</dd></div>
         {totals.rounding !== 0 && (
           <div><dt>Rounding</dt><dd>{formatMoney(totals.rounding)}</dd></div>

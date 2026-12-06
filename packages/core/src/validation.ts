@@ -10,9 +10,9 @@ export function normalisePhone(value: string): string {
 
 const EMAIL_PATTERN = z.regexes.email
 
-/** Cash on delivery needs the owner's go-ahead and a rider to collect it. */
-export function paymentMethodsFor(settings: StoreSettings, area: DeliveryArea): PaymentMethod[] {
-  return settings.codEnabled && area === 'local' ? ['upi', 'card', 'cod'] : ['upi', 'card']
+/** Customers pay by scanning the shop's QR code, so UPI is the only way. */
+export function paymentMethodsFor(_settings?: StoreSettings, _area?: DeliveryArea): PaymentMethod[] {
+  return ['upi']
 }
 
 export function checkoutSchema(

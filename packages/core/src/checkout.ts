@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { deliveryArea, pricingFor } from './delivery'
+import { areaFor, type DeliveryQuote } from './delivery'
 import { MAX_QUANTITY, computeTotals, priceSelection } from './pricing'
 import type { DeliveryArea, Order, OrderLine, Product, StoreSettings } from './types'
 import { checkoutSchema, fieldErrors } from './validation'
@@ -10,7 +10,14 @@ export const orderRequestSchema = z.object({
     name: z.string(), phone: z.string(), email: z.string(), address: z.string(), city: z.string(),
     state: z.string(), pincode: z.string(), date: z.string(), slotId: z.string(), note: z.string(),
     payment: z.string(),
+    /** Porter inside Bengaluru, or India Post anywhere. */
+    deliveryMethod: z.enum(['porter', 'india_post']),
   }),
+  /** Link to the payment screenshot, from the upload step. */
+  proofUrl: z.string().max(500),
+  /** Optional bank reference. */
+  utr: z.string().max(40),
+  couponCode: z.string().max(24),
   lines: z.array(z.object({
     productId: z.string().max(64),
     selections: z.record(z.string().max(64), z.string().max(64)),
@@ -31,7 +38,31 @@ export type OrderProblem =
   | { code: 'invalid'; message: string; fields: Record<string, string> }
   | { code: 'unavailable' | 'sold_out' | 'not_postable' | 'price_changed'; message: string }
 
+/** What the server worked out about the delivery fee and coupon before pricing the order. */
+export interface OrderPricing {
+  delivery: DeliveryQuote
+  /** Paise off the subtotal. */
+  discount: number
+  /** Normalised code of a coupon that applied, or empty. */
+  couponCode: string
+  freeDelivery: boolean
+}
+
 export type BuildResult = { ok: true; draft: OrderDraft } | { ok: false; problem: OrderProblem }
+
+/** The subtotal at which delivery becomes free for this kind of address. */
+export function freeAboveFor(settings: StoreSettings, area: DeliveryArea): number {
+  return area === 'local' ? settings.freeDeliveryAbove : settings.outstation.freeDeliveryAbove
+}
+
+/** The one place the totals of an order are worked out, so the quote and the order always agree. */
+export function orderTotals(settings: StoreSettings, area: DeliveryArea, subtotal: number, pricing: OrderPricing) {
+  return computeTotals(subtotal, {
+    deliveryFee: pricing.freeDelivery ? 0 : pricing.delivery.fee,
+    freeDeliveryAbove: freeAboveFor(settings, area),
+    taxPercent: settings.taxPercent,
+  }, pricing.discount)
+}
 
 /** Products that stop a bag being sent to this area. */
 export function unpostableNames(
@@ -52,6 +83,7 @@ export function buildOrder(
   products: readonly Product[],
   settings: StoreSettings,
   now: Date,
+  pricing: OrderPricing,
 ): BuildResult {
   const refuse = (problem: OrderProblem): BuildResult => ({ ok: false, problem })
 
@@ -63,7 +95,7 @@ export function buildOrder(
     picked.push({ product, line })
   }
 
-  const area = deliveryArea(request.details.pincode)
+  const area = areaFor(request.details.pincode, request.details.deliveryMethod)
   const parsed = checkoutSchema(settings, now, {
     area, leadTimeDays: longestLeadTime(picked.map((p) => p.product)),
   }).safeParse(request.details)
@@ -71,6 +103,20 @@ export function buildOrder(
     return refuse({ code: 'invalid', message: 'Please check your details.', fields: fieldErrors(parsed.error) })
   }
   const details = parsed.data
+  const utr = request.utr.replace(/\s+/g, '')
+  if (!request.proofUrl) {
+    return refuse({
+      code: 'invalid', message: 'Please add your payment screenshot.', fields: { proof: 'Please add your payment screenshot.' },
+    })
+  }
+  if (utr && !/^[A-Za-z0-9]{6,30}$/.test(utr)) {
+    return refuse({
+      code: 'invalid', message: 'Check the UTR number.', fields: { utr: 'UTR is 6 to 30 letters and digits. Leave it empty if unsure.' },
+    })
+  }
+  if (!pricing.delivery.deliverable) {
+    return refuse({ code: 'unavailable', message: pricing.delivery.message })
+  }
 
   const blocked = unpostableNames(picked.map((p) => p.product), area)
   if (blocked.length > 0) {
@@ -87,7 +133,7 @@ export function buildOrder(
     }
   })
   const subtotal = lines.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0)
-  const totals = computeTotals(subtotal, pricingFor(settings, area))
+  const totals = orderTotals(settings, area, subtotal, pricing)
   if (totals.total !== request.expectedTotal) {
     return refuse({ code: 'price_changed', message: 'Prices have changed. Check the new total and try again.' })
   }
@@ -103,7 +149,11 @@ export function buildOrder(
         ? { date: details.date, slotId: slot.id, start: slot.start, end: slot.end }
         : null,
       note: details.note,
-      payment: details.payment,
+      payment: 'upi',
+      paymentStatus: 'awaiting_verification',
+      utr,
+      distanceKm: pricing.delivery.method === 'porter' ? pricing.delivery.km : null,
+      coupon: pricing.couponCode,
       lines,
       totals,
     },

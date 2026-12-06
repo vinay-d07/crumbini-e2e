@@ -1,14 +1,21 @@
 import { createHash, randomBytes } from 'node:crypto'
+import type { Filter } from 'mongodb'
+import { z } from 'zod'
 import {
-  COURIER_LABELS, ORDER_STATUS_INFO, advanceBlocker, buildOrder, canCancel, canChangeCourier, courierAllowed,
-  courierWarnings, createOrderId, nextStatus, normaliseOrderId, normalisePhone, orderRequestSchema,
-  storeSettings, type Courier, type Order, type OrderProblem, type OrderStatus,
+  COURIER_LABELS, ORDER_STATUS_INFO, advanceBlocker, areaFor, bagWeightGrams, buildOrder, canCancel,
+  canChangeCourier, courierAllowed, courierWarnings, createOrderId, nextStatus, normaliseOrderId, normalisePhone,
+  orderRequestSchema, orderTotals, priceSelection, type Courier, type DeliveryMethod, type DeliveryQuote,
+  type Order, type OrderPricing, type OrderProblem, type OrderStatus, type Product, type StoreSettings,
+  type Totals,
 } from '@crumbini/core'
-import { getMenu } from './catalog'
+import { checkCoupon, releaseCoupon, reserveCoupon } from './coupons'
 import { collections, type OrderDoc } from './collections'
 import { InputError, isDuplicate, parseInput } from './errors'
+import { getMenu } from './menu'
+import { quoteDelivery } from './quote'
+import { getStoreSettings } from './settings'
 
-export type AdminOrder = Order & Pick<OrderDoc, 'trackingToken' | 'paymentStatus' | 'history'>
+export type AdminOrder = Order & Pick<OrderDoc, 'trackingToken' | 'history' | 'proofUrl' | 'verifiedAt' | 'verifiedBy'>
 
 export function toOrder(doc: OrderDoc): Order {
   return {
@@ -21,6 +28,10 @@ export function toOrder(doc: OrderDoc): Order {
     slot: doc.slot,
     note: doc.note,
     payment: doc.payment,
+    paymentStatus: doc.paymentStatus === 'verified' ? 'verified' : 'awaiting_verification',
+    utr: doc.utr ?? '',
+    distanceKm: doc.distanceKm ?? null,
+    coupon: doc.coupon ?? '',
     lines: doc.lines,
     totals: doc.totals,
     delivery: doc.delivery,
@@ -30,9 +41,85 @@ export function toOrder(doc: OrderDoc): Order {
 const toAdminOrder = (doc: OrderDoc): AdminOrder => ({
   ...toOrder(doc),
   trackingToken: doc.trackingToken,
-  paymentStatus: doc.paymentStatus,
   history: doc.history,
+  proofUrl: doc.proofUrl ?? '',
+  verifiedAt: doc.verifiedAt,
+  verifiedBy: doc.verifiedBy,
 })
+
+/** Payment screenshots must be ones this shop uploaded to Cloudinary. */
+function isOurProof(url: string): boolean {
+  const cloud = process.env.CLOUDINARY_CLOUD_NAME?.trim()
+  return !!cloud && url.startsWith(`https://res.cloudinary.com/${cloud}/`)
+}
+
+export const quoteRequestSchema = z.object({
+  lines: orderRequestSchema.shape.lines,
+  deliveryMethod: z.enum(['porter', 'india_post']),
+  pincode: z.string().max(10), address: z.string().max(400), city: z.string().max(80), state: z.string().max(80),
+  phone: z.string().max(20),
+  couponCode: z.string().max(40),
+})
+
+type PricingInput = Pick<z.infer<typeof quoteRequestSchema>, 'lines' | 'deliveryMethod' | 'pincode' | 'address' | 'city' | 'state' | 'phone' | 'couponCode'>
+
+/** Subtotal and weight of the lines that are still on the menu. Unknown lines are left for buildOrder to refuse. */
+function bagFigures(lines: PricingInput['lines'], products: readonly Product[]) {
+  let subtotal = 0
+  const weighed: { quantity: number; weightGrams?: number }[] = []
+  for (const line of lines) {
+    const product = products.find((p) => p.id === line.productId)
+    if (!product) continue
+    subtotal += priceSelection(product, line.selections).unitPrice * line.quantity
+    weighed.push({ quantity: line.quantity, weightGrams: product.weightGrams })
+  }
+  return { subtotal, weightGrams: bagWeightGrams(weighed) }
+}
+
+export type CouponNote = { ok: true; code: string; label: string } | { ok: false; code: string; message: string }
+
+/** Everything the server decides about an order's price, apart from the products themselves. */
+async function resolvePricing(
+  input: PricingInput, products: readonly Product[], settings: StoreSettings, now: Date,
+): Promise<{ pricing: OrderPricing; coupon: CouponNote | null; subtotal: number }> {
+  const { subtotal, weightGrams } = bagFigures(input.lines, products)
+  const delivery = await quoteDelivery({
+    method: input.deliveryMethod, pincode: input.pincode, address: input.address, city: input.city,
+    state: input.state, weightGrams,
+  }, settings)
+  const checked = await checkCoupon(input.couponCode, subtotal, normalisePhone(input.phone), now)
+  const applied = checked?.ok ? checked : null
+  const coupon: CouponNote | null = !checked ? null
+    : checked.ok ? { ok: true, code: checked.code, label: checked.label }
+    : { ok: false, code: checked.code, message: checked.message }
+  return {
+    subtotal,
+    coupon,
+    pricing: {
+      delivery, discount: applied?.discount ?? 0, freeDelivery: applied?.freeDelivery ?? false,
+      couponCode: applied ? checked!.code : '',
+    },
+  }
+}
+
+export interface OrderQuote {
+  delivery: DeliveryQuote
+  coupon: CouponNote | null
+  totals: Totals
+  closed: boolean
+}
+
+/** What the checkout page shows before the customer pays. */
+export async function quoteOrder(input: unknown, now = new Date()): Promise<OrderQuote> {
+  const request = parseInput(quoteRequestSchema, input)
+  const [{ products }, settings] = await Promise.all([getMenu(), getStoreSettings()])
+  const { pricing, coupon, subtotal } = await resolvePricing(request, products, settings, now)
+  const area = areaFor(request.pincode, request.deliveryMethod)
+  return {
+    delivery: pricing.delivery, coupon, closed: settings.storeClosed.closed,
+    totals: orderTotals(settings, area, subtotal, pricing),
+  }
+}
 
 export type PlaceResult =
   | { ok: true; number: string; token: string }
@@ -60,10 +147,37 @@ export async function placeOrder(input: unknown, now = new Date()): Promise<Plac
   const repeat = await earlier()
   if (repeat) return repeat
 
-  const { products } = await getMenu()
-  const built = buildOrder(request, products, storeSettings, now)
+  const [{ products }, settings] = await Promise.all([getMenu(), getStoreSettings()])
+  if (settings.storeClosed.closed) {
+    return { ok: false, problem: { code: 'unavailable', message: settings.storeClosed.message } }
+  }
+  if (!isOurProof(request.proofUrl)) {
+    return { ok: false, problem: { code: 'invalid', message: 'Please add your payment screenshot again.', fields: { proof: 'Please add your payment screenshot again.' } } }
+  }
+  const { pricing, coupon } = await resolvePricing(
+    { ...request.details, lines: request.lines, couponCode: request.couponCode }, products, settings, now,
+  )
+  if (coupon && !coupon.ok) {
+    return { ok: false, problem: { code: 'invalid', message: coupon.message, fields: { coupon: coupon.message } } }
+  }
+  const built = buildOrder(request, products, settings, now, pricing)
   if (!built.ok) return built
+  const draft = built.draft
 
+  // The coupon use is taken first, so two customers cannot both win the last one.
+  if (pricing.couponCode && !(await reserveCoupon(pricing.couponCode))) {
+    return { ok: false, problem: { code: 'invalid', message: 'That code has just been used up.', fields: { coupon: 'That code has just been used up.' } } }
+  }
+  let placed = false
+  try {
+    const result = await insertOrder()
+    placed = result.ok
+    return result
+  } finally {
+    if (!placed && pricing.couponCode) await releaseCoupon(pricing.couponCode)
+  }
+
+  async function insertOrder(): Promise<PlaceResult> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const number = createOrderId()
     const token = randomBytes(32).toString('base64url')
@@ -73,10 +187,11 @@ export async function placeOrder(input: unknown, now = new Date()): Promise<Plac
         trackingToken: token,
         idempotencyKey,
         requestHash,
-        ...built.draft,
+        ...draft,
         status: 'placed',
-        paymentStatus: 'unpaid_demo',
-        delivery: { courier: null, trackingUrl: '', consignmentNumber: '' },
+        proofUrl: request.proofUrl,
+        // The customer's choice, which staff can still change.
+        delivery: { courier: pricing.delivery.method, trackingUrl: '', consignmentNumber: '' },
         history: [{ at: now, event: 'Order placed', by: 'Customer' }],
         createdAt: now,
         updatedAt: now,
@@ -92,6 +207,7 @@ export async function placeOrder(input: unknown, now = new Date()): Promise<Plac
     }
   }
   throw new Error('Could not find a free order number.')
+  }
 }
 
 const isToken = (value: unknown): value is string =>
@@ -128,18 +244,21 @@ export async function findOrderToken(number: unknown, phone: unknown): Promise<s
   return doc?.trackingToken ?? null
 }
 
-export type OrderFilter = 'open' | 'delivered' | 'cancelled'
+export type OrderFilter = 'unverified' | 'verified' | 'delivered' | 'cancelled'
 
-const FILTERS: Record<OrderFilter, OrderStatus[]> = {
-  open: ['placed', 'baking', 'packed', 'out_for_delivery'],
-  delivered: ['delivered'],
-  cancelled: ['cancelled'],
+const OPEN: OrderStatus[] = ['placed', 'baking', 'packed', 'out_for_delivery']
+
+const FILTERS: Record<OrderFilter, Filter<OrderDoc>> = {
+  unverified: { status: { $in: OPEN }, paymentStatus: { $ne: 'verified' } },
+  verified: { status: { $in: OPEN }, paymentStatus: 'verified' },
+  delivered: { status: 'delivered' },
+  cancelled: { status: 'cancelled' },
 }
 
 export async function listAdminOrders(filter: OrderFilter, limit = 200): Promise<AdminOrder[]> {
   const { orders } = await collections()
   const docs = await orders
-    .find({ status: { $in: FILTERS[filter] } })
+    .find(FILTERS[filter])
     .sort({ createdAt: -1 })
     .limit(limit)
     .toArray()
@@ -177,11 +296,43 @@ async function change(
   if (result.modifiedCount === 0) throw new InputError(STALE)
 }
 
-export async function advanceOrder(number: string, from: string, by: string): Promise<void> {
+export async function countUnverified(): Promise<number> {
+  const { orders } = await collections()
+  return orders.countDocuments(FILTERS.unverified)
+}
+
+/**
+ * Marks the payment as checked against the bank. Returns the order so the caller can send
+ * the confirmation. Doing it twice changes nothing.
+ */
+export async function verifyPayment(number: string, by: string): Promise<{ order: AdminOrder; changed: boolean }> {
+  const doc = await requireOrder(number)
+  if (doc.status === 'cancelled') throw new InputError('This order is cancelled.')
+  if (doc.paymentStatus === 'verified') return { order: toAdminOrder(doc), changed: false }
+  const { orders } = await collections()
+  const now = new Date()
+  const result = await orders.updateOne(
+    { _id: number, paymentStatus: { $ne: 'verified' } },
+    {
+      $set: { paymentStatus: 'verified', verifiedAt: now, verifiedBy: by, updatedAt: now },
+      $push: { history: { at: now, event: 'Payment verified', by } },
+    },
+  )
+  const fresh = await requireOrder(number)
+  return { order: toAdminOrder(fresh), changed: result.modifiedCount === 1 }
+}
+
+export async function noteOrderEvent(number: string, event: string, by: string): Promise<void> {
+  const { orders } = await collections()
+  await orders.updateOne({ _id: number }, { $push: { history: { at: new Date(), event, by } } })
+}
+
+/** Moves an order forward: to the next step, or to any later one when "target" is given. */
+export async function advanceOrder(number: string, from: string, by: string, target?: string): Promise<void> {
   const doc = await requireOrder(number)
   if (doc.status !== from) throw new InputError(STALE)
-  const blocker = advanceBlocker(doc)
-  const next = nextStatus(doc.status)
+  const next = target ? (target as OrderStatus) : nextStatus(doc.status)
+  const blocker = advanceBlocker(doc, next)
   if (blocker || !next) throw new InputError(blocker ?? 'This order has no next step.')
   await change(doc, { status: next }, ORDER_STATUS_INFO[next].label, by)
 }

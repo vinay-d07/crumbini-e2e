@@ -4,10 +4,12 @@ import {
   courierWarnings, couriersFor, deliveryArea, fieldErrors, filterProducts, nextStatus, paymentMethodsFor,
   pricingFor, formatMoney, kitchenDate, lineKey, normalisePhone, parseProductFilters,
   partyEnquiryMessage, partyEnquirySchema, priceSelection, relatedProducts, whatsappUrl,
-  type Product, type StoreSettings,
+  applyCoupon, haversineKm, indiaPostFee, localDeliveryFee, postZone, storeSettings,
+  type Coupon, type Product, type StoreSettings,
 } from '../src'
 
 const settings: StoreSettings = {
+  ...storeSettings,
   deliveryFee: 4900, freeDeliveryAbove: 99900, taxPercent: 5,
   cities: ['Bengaluru', 'Pune'], codEnabled: false,
   outstation: { deliveryFee: 8000, freeDeliveryAbove: 150000 },
@@ -113,11 +115,9 @@ describe('checkout validation', () => {
     const parsed = away.parse({ ...good, pincode: '411001', state: 'Maharashtra', date: 'junk', slotId: 'junk' })
     expect([parsed.date, parsed.slotId]).toEqual(['', ''])
   })
-  it('offers cash on delivery only when switched on, and only locally', () => {
+  it('accepts UPI only', () => {
     expect(local.safeParse({ ...good, payment: 'cod' }).success).toBe(false)
-    const on = { ...settings, codEnabled: true }
-    expect(paymentMethodsFor(on, 'local')).toContain('cod')
-    expect(paymentMethodsFor(on, 'outstation')).not.toContain('cod')
+    expect(paymentMethodsFor(settings, 'local')).toEqual(['upi'])
   })
 })
 
@@ -185,5 +185,61 @@ describe('delivery', () => {
   })
   it('steps through statuses in order', () => {
     expect([nextStatus('placed'), nextStatus('delivered'), nextStatus('cancelled')]).toEqual(['baking', null, null])
+  })
+})
+
+describe('local delivery fee', () => {
+  const cfg = storeSettings.localDelivery
+  it('charges the base fare inside the base distance', () => {
+    const q = localDeliveryFee(cfg, 1.5)
+    expect(q.ok && q.fee).toBe(cfg.baseFee)
+  })
+  it('adds a rate for each started km after that, using the road factor', () => {
+    const q = localDeliveryFee(cfg, 4) // 5.2 road km -> 3 extra km
+    expect(q.ok && q.fee).toBe(cfg.baseFee + 3 * cfg.perKm)
+  })
+  it('refuses beyond the maximum radius', () => {
+    expect(localDeliveryFee(cfg, 12).ok).toBe(false)
+  })
+  it('measures distance on a sphere', () => {
+    expect(haversineKm({ lat: 12.9, lng: 77.58 }, { lat: 12.9, lng: 77.58 })).toBe(0)
+    expect(haversineKm({ lat: 12.9, lng: 77.58 }, { lat: 12.99, lng: 77.58 })).toBeCloseTo(10, 0)
+  })
+})
+
+describe('india post fee', () => {
+  const cfg = storeSettings.indiaPost
+  it('picks the zone from the state', () => {
+    expect(postZone(cfg, 'Karnataka')).toBe('state')
+    expect(postZone(cfg, 'Maharashtra', 'Mumbai')).toBe('metro')
+    expect(postZone(cfg, 'Bihar', 'Patna')).toBe('rest')
+  })
+  it('takes the first weight band that fits, plus packing', () => {
+    expect(indiaPostFee(cfg, 'state', 400)).toBe(6000 + cfg.packingFee)
+    expect(indiaPostFee(cfg, 'rest', 900)).toBe(14000 + cfg.packingFee)
+  })
+  it('adds per 500 g beyond the last band', () => {
+    expect(indiaPostFee(cfg, 'state', 2600)).toBe(13000 + 2 * 3000 + cfg.packingFee)
+  })
+})
+
+describe('coupons', () => {
+  const base: Coupon = {
+    code: 'SWEET10', kind: 'percent', percent: 10, maxDiscount: 10000, minOrder: 50000, expiresAt: null,
+    usageLimit: 0, usedCount: 0, oncePerCustomer: false, active: true,
+  }
+  const now = new Date('2026-12-06T00:00:00Z')
+  it('takes a percentage, capped', () => {
+    expect(applyCoupon(base, 60000, now)).toMatchObject({ ok: true, discount: 6000 })
+    expect(applyCoupon(base, 500000, now)).toMatchObject({ ok: true, discount: 10000 })
+  })
+  it('refuses below the minimum, expired, used up or inactive', () => {
+    expect(applyCoupon(base, 40000, now).ok).toBe(false)
+    expect(applyCoupon({ ...base, expiresAt: '2026-12-01T00:00:00Z' }, 60000, now).ok).toBe(false)
+    expect(applyCoupon({ ...base, usageLimit: 5, usedCount: 5 }, 60000, now).ok).toBe(false)
+    expect(applyCoupon({ ...base, active: false }, 60000, now).ok).toBe(false)
+  })
+  it('can waive delivery', () => {
+    expect(applyCoupon({ ...base, kind: 'free_delivery' }, 60000, now)).toMatchObject({ ok: true, freeDelivery: true })
   })
 })

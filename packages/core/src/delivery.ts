@@ -1,10 +1,20 @@
-import type { Courier, DeliveryArea, PricingSettings, StoreSettings } from './types'
+import type {
+  Courier, DeliveryArea, DeliveryMethod, IndiaPostConfig, LocalDeliveryConfig, PostZone, PricingSettings,
+  StoreSettings,
+} from './types'
 
 /** Porter is offered for these pincodes. Add outer areas here if the kitchen covers them. */
 const BENGALURU_PINCODE = /^560\d{3}$/
 
+export const DEFAULT_WEIGHT_GRAMS = 500
+
 export function deliveryArea(pincode: string): DeliveryArea {
   return BENGALURU_PINCODE.test(pincode.trim()) ? 'local' : 'outstation'
+}
+
+/** India Post inside Bengaluru is still a posted parcel: no date or slot. */
+export function areaFor(pincode: string, method: DeliveryMethod): DeliveryArea {
+  return method === 'porter' && deliveryArea(pincode) === 'local' ? 'local' : 'outstation'
 }
 
 export const COURIER_LABELS: Record<Courier, string> = { porter: 'Porter', india_post: 'India Post' }
@@ -22,4 +32,68 @@ export function pricingFor(settings: StoreSettings, area: DeliveryArea): Pricing
     freeDeliveryAbove: delivery.freeDeliveryAbove,
     taxPercent: settings.taxPercent,
   }
+}
+
+/** Great-circle distance in km between two points. */
+export function haversineKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const rad = (d: number) => (d * Math.PI) / 180
+  const dLat = rad(b.lat - a.lat)
+  const dLng = rad(b.lng - a.lng)
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2
+  return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(h)))
+}
+
+export type LocalQuote =
+  | { ok: true; fee: number; km: number; roadKm: number }
+  | { ok: false; km: number; roadKm: number }
+
+/** Base fare for the first km, then a rate for every started km after that. */
+export function localDeliveryFee(config: LocalDeliveryConfig, straightKm: number): LocalQuote {
+  const roadKm = Math.round(straightKm * config.roadFactor * 10) / 10
+  const km = Math.round(straightKm * 10) / 10
+  if (roadKm > config.maxKm) return { ok: false, km, roadKm }
+  const extra = Math.max(0, Math.ceil(roadKm - config.baseKm))
+  return { ok: true, fee: config.baseFee + extra * config.perKm, km, roadKm }
+}
+
+const METRO_DISTRICTS = /delhi|mumbai|kolkata|chennai|hyderabad|pune|ahmedabad/i
+
+/** Which India Post price band a destination falls in. */
+export function postZone(config: IndiaPostConfig, state: string, district = ''): PostZone {
+  const norm = (v: string) => v.trim().toLowerCase()
+  if (norm(state) === norm(config.homeState)) return 'state'
+  return METRO_DISTRICTS.test(`${district} ${state}`) ? 'metro' : 'rest'
+}
+
+export function indiaPostFee(config: IndiaPostConfig, zone: PostZone, grams: number): number {
+  const slabs = [...config.slabs[zone]].sort((a, b) => a.upToGrams - b.upToGrams)
+  const fit = slabs.find((s) => grams <= s.upToGrams)
+  let fee: number
+  if (fit) fee = fit.fee
+  else {
+    const last = slabs[slabs.length - 1]
+    if (!last) return config.packingFee
+    const extraBlocks = Math.ceil((grams - last.upToGrams) / 500)
+    fee = last.fee + extraBlocks * config.extraPer500g[zone]
+  }
+  return fee + config.packingFee
+}
+
+/** Total weight of a bag in grams, whatever the products. */
+export function bagWeightGrams(
+  lines: readonly { quantity: number; weightGrams?: number }[],
+): number {
+  return lines.reduce((sum, l) => sum + l.quantity * (l.weightGrams ?? DEFAULT_WEIGHT_GRAMS), 0)
+}
+
+/** What the customer is told about the delivery price and how far away they are. */
+export interface DeliveryQuote {
+  method: DeliveryMethod
+  /** Paise. Zero when the address cannot be served. */
+  fee: number
+  deliverable: boolean
+  /** Straight-line km from the kitchen, Porter only. */
+  km: number | null
+  zone: PostZone | null
+  message: string
 }

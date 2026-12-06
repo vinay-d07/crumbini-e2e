@@ -1,11 +1,14 @@
 // Runs against a real MongoDB server started just for these tests (never Atlas).
 import { MongoMemoryServer } from 'mongodb-memory-server-core'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { availableDates, computeTotals, priceSelection, pricingFor, storeSettings } from '@crumbini/core'
 import {
-  InputError, addSubscriber, advanceOrder, allowAttempt, base32Encode, cancelOrder, closeDb, createCategory,
+  availableDates, haversineKm, indiaPostFee, localDeliveryFee, orderTotals, postZone, priceSelection, storeSettings,
+  type OrderPricing,
+} from '@crumbini/core'
+import {
+  InputError, addSubscriber, addressKey, countUnverified, createCoupon, setStoreClosed, verifyPayment, advanceOrder, allowAttempt, base32Encode, cancelOrder, closeDb, createCategory,
   createProduct, ensureIndexes, findOrderToken, getAdminOrder, getDb, getMenu, getOrderByToken,
-  getOrdersByTokens, getPhoto, getProductDoc, getSessionAdmin, listEnquiries, listSubscribers, logIn, logOut,
+  getOrdersByTokens, quoteOrder, getPhoto, getProductDoc, getSessionAdmin, listEnquiries, listSubscribers, logIn, logOut,
   newTotpSecret, placeOrder, removeTestOwner, saveEnquiry, saveOwner, savePhoto, seedCatalog, setCourier, setProductArchived,
   setProductInStock, setTracking, totpCode, updateProduct, type ProductInput,
 } from '../src'
@@ -17,6 +20,7 @@ beforeAll(async () => {
   process.env.MONGODB_URI = server.getUri()
   process.env.MONGODB_DB = 'crumbini_test'
   process.env.APP_SECRET = 'test-secret-that-is-long-enough-for-the-check'
+  process.env.CLOUDINARY_CLOUD_NAME = 'testcloud'
 }, 600_000)
 
 afterAll(async () => {
@@ -28,24 +32,48 @@ beforeEach(async () => {
   await (await getDb()).dropDatabase()
   await ensureIndexes()
   await seedCatalog()
+  // Addresses are looked up on the internet in real life; tests use remembered answers.
+  const geo = (await getDb()).collection<{ _id: string }>('geocache')
+  const forever = new Date(Date.now() + 86_400_000)
+  await geo.insertMany([
+    { _id: addressKey('12 Rose Street', 'Somewhere', '560001'), lat: NEAR.lat, lng: NEAR.lng, state: '', district: '', expiresAt: forever },
+    { _id: 'pin:411001', lat: null, lng: null, state: 'Maharashtra', district: 'Pune', expiresAt: forever },
+  ] as never)
 })
 
 const NOW = new Date('2026-11-29T06:00:00Z')
 const DATE = availableDates(NOW, storeSettings)[0]!
 let keys = 0
 
-async function request({ pincode = '560001', productId = 'p1', quantity = 1, ...extra } = {}) {
+const NEAR = { lat: storeSettings.shop.lat + 0.02, lng: storeSettings.shop.lng }
+const PROOF = 'https://res.cloudinary.com/testcloud/image/upload/proof.jpg'
+
+async function request(
+  { pincode = '560001', productId = 'p1', quantity = 1, couponCode = '', ...extra }:
+  { pincode?: string; productId?: string; quantity?: number; couponCode?: string; proofUrl?: string } = {},
+) {
   const { products } = await getMenu()
   const product = products.find((p) => p.id === productId)!
-  const area = pincode.startsWith('560') ? 'local' : 'outstation'
+  const post = !pincode.startsWith('560')
   const subtotal = priceSelection(product).unitPrice * quantity
+  const km = haversineKm(storeSettings.shop, NEAR)
+  const local = localDeliveryFee(storeSettings.localDelivery, km)
+  const fee = post
+    ? indiaPostFee(storeSettings.indiaPost, postZone(storeSettings.indiaPost, 'Maharashtra', 'Pune'), quantity * (product.weightGrams ?? 500))
+    : local.ok ? local.fee : 0
+  const pricing: OrderPricing = {
+    delivery: { method: post ? 'india_post' : 'porter', fee, deliverable: true, km, zone: null, message: '' },
+    discount: 0, couponCode: '', freeDelivery: false,
+  }
   return {
     details: {
       name: 'Aditi', phone: '98765 43210', email: 'a@example.com', address: '12 Rose Street', city: 'Somewhere',
       state: 'Maharashtra', pincode, date: DATE, slotId: '12-14', note: '', payment: 'upi',
+      deliveryMethod: post ? 'india_post' as const : 'porter' as const,
     },
     lines: [{ productId, selections: {}, quantity }],
-    expectedTotal: computeTotals(subtotal, pricingFor(storeSettings, area)).total,
+    proofUrl: PROOF, utr: '', couponCode,
+    expectedTotal: orderTotals(storeSettings, post ? 'outstation' : 'local', subtotal, pricing).total,
     idempotencyKey: `test-key-${String(++keys).padStart(12, '0')}`,
     ...extra,
   }
@@ -125,7 +153,9 @@ describe('placing orders', () => {
     expect(order.id).toBe(number)
     expect(order.totals.total % 100).toBe(0)
     expect(order.slot?.date).toBe(DATE)
-    expect(order.delivery.courier).toBeNull()
+    expect(order.delivery.courier).toBe('porter')
+    expect(order.paymentStatus).toBe('awaiting_verification')
+    expect(order.distanceKm).toBeGreaterThan(0)
     expect(token).toHaveLength(43)
   })
   it('returns the same order when a request is repeated', async () => {
@@ -184,6 +214,59 @@ describe('placing orders', () => {
   })
 })
 
+describe('payment and store rules', () => {
+  it('needs a payment screenshot from our own Cloudinary', async () => {
+    expect(await placeOrder(await request({ proofUrl: '' }), NOW)).toMatchObject({ ok: false, problem: { code: 'invalid' } })
+    expect(await placeOrder(await request({ proofUrl: 'https://evil.example/x.jpg' }), NOW))
+      .toMatchObject({ ok: false, problem: { code: 'invalid' } })
+    expect(await orderCount()).toBe(0)
+  })
+  it('lists unverified orders until the payment is verified, once', async () => {
+    const { number } = await place()
+    expect(await countUnverified()).toBe(1)
+    expect((await verifyPayment(number, 'owner')).changed).toBe(true)
+    expect((await verifyPayment(number, 'owner')).changed).toBe(false)
+    expect(await countUnverified()).toBe(0)
+    expect((await getAdminOrder(number))!.paymentStatus).toBe('verified')
+  })
+  it('keeps a new order at "placed" until the payment is verified', async () => {
+    const { number } = await place()
+    await expect(advanceOrder(number, 'placed', 'owner')).rejects.toThrow('payment')
+    await verifyPayment(number, 'owner')
+    await setCourier(number, 'porter', 'owner')
+    await advanceOrder(number, 'placed', 'owner')
+  })
+  it('refuses orders while the shop is closed', async () => {
+    await setStoreClosed({ closed: true, message: 'Back soon' })
+    expect(await placeOrder(await request(), NOW)).toMatchObject({ ok: false, problem: { message: 'Back soon' } })
+    await setStoreClosed({ closed: false, message: '' })
+    expect((await placeOrder(await request(), NOW)).ok).toBe(true)
+  })
+  it('applies a coupon once per customer and counts its use', async () => {
+    await createCoupon({
+      code: 'sweet10', kind: 'percent', percent: 10, maxDiscount: 0, minOrder: 0, expiresAt: '',
+      usageLimit: 5, oncePerCustomer: true, active: true,
+    })
+    const first = await request({ couponCode: 'sweet10' })
+    // The shop worked out the discount, so the expected total must include it.
+    const stale = await placeOrder(first, NOW)
+    expect(stale).toMatchObject({ ok: false, problem: { code: 'price_changed' } })
+    const quote = await quoteOrder({
+      lines: first.lines, deliveryMethod: 'porter', pincode: '560001', address: '12 Rose Street', city: 'Somewhere',
+      state: '', phone: '9876543210', couponCode: 'sweet10',
+    }, NOW)
+    expect(quote.coupon).toMatchObject({ ok: true })
+    expect(quote.totals.discount).toBeGreaterThan(0)
+    const ok = await placeOrder({ ...first, expectedTotal: quote.totals.total, idempotencyKey: 'test-key-coupon-000001' }, NOW)
+    expect(ok.ok).toBe(true)
+    const again = await quoteOrder({
+      lines: first.lines, deliveryMethod: 'porter', pincode: '560001', address: '12 Rose Street', city: 'Somewhere',
+      state: '', phone: '9876543210', couponCode: 'SWEET10',
+    }, NOW)
+    expect(again.coupon).toMatchObject({ ok: false })
+  })
+})
+
 describe('finding orders', () => {
   it('needs both the order number and the mobile number', async () => {
     const { number, token } = await place()
@@ -210,12 +293,12 @@ describe('courier and status', () => {
     await setCourier(number, 'porter', 'owner')
     expect((await getAdminOrder(number))!.delivery.courier).toBe('porter')
   })
-  it('needs a courier before an order leaves, then locks it', async () => {
+  it('starts with the courier the customer chose, then locks it once packed', async () => {
     const { number } = await place()
+    await verifyPayment(number, 'owner')
     await advanceOrder(number, 'placed', 'owner')
     await advanceOrder(number, 'baking', 'owner')
-    await expect(advanceOrder(number, 'packed', 'owner')).rejects.toThrow('Choose a courier first.')
-    await setCourier(number, 'porter', 'owner')
+    expect((await getAdminOrder(number))!.delivery.courier).toBe('porter')
     await advanceOrder(number, 'packed', 'owner')
     await expect(setCourier(number, 'india_post', 'owner', { acknowledged: true })).rejects.toThrow('no longer')
     await advanceOrder(number, 'out_for_delivery', 'owner')
@@ -224,13 +307,12 @@ describe('courier and status', () => {
   })
   it('rejects a decision made on an old view of the order', async () => {
     const { number } = await place()
+    await verifyPayment(number, 'owner')
     await advanceOrder(number, 'placed', 'owner')
     await expect(advanceOrder(number, 'placed', 'owner')).rejects.toThrow('changed while')
   })
   it('accepts only safe tracking details, and clears them when the courier changes', async () => {
     const { number } = await place()
-    await expect(setTracking(number, 'https://x.example', 'owner')).rejects.toThrow('Choose a courier')
-    await setCourier(number, 'porter', 'owner')
     for (const bad of ['javascript:alert(1)', 'http://x.example', 'porter']) {
       await expect(setTracking(number, bad, 'owner')).rejects.toThrow('https://')
     }

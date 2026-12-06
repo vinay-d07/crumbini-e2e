@@ -1,5 +1,5 @@
 import type { Binary } from 'mongodb'
-import type { Category, Order, PartyEnquiry, Product } from '@crumbini/core'
+import type { ArtName, Category, Coupon, Order, PartyEnquiry, Product, StoreSettings, Tone } from '@crumbini/core'
 import { getDb } from './client'
 
 export type CategoryDoc = Omit<Category, 'id'> & {
@@ -42,11 +42,54 @@ export type OrderDoc = Omit<Order, 'id' | 'createdAt'> & {
   trackingToken: string
   idempotencyKey: string
   requestHash: string
-  /** No payment gateway is connected yet. */
-  paymentStatus: 'unpaid_demo'
+  /** Cloudinary link to the customer's payment screenshot. */
+  proofUrl: string
+  verifiedAt?: Date
+  verifiedBy?: string
   history: HistoryEntry[]
   createdAt: Date
   updatedAt: Date
+}
+
+export type SettingsDoc = Partial<Pick<
+  StoreSettings, 'shop' | 'storeClosed' | 'localDelivery' | 'indiaPost' | 'freeDeliveryAbove'
+>> & { _id: 'main'; outstationFreeAbove?: number; updatedAt: Date }
+
+export type CouponDoc = Omit<Coupon, 'code' | 'expiresAt'> & {
+  /** The code itself. */
+  _id: string
+  expiresAt: Date | null
+  createdAt: Date
+}
+
+export interface HamperDoc {
+  _id: string
+  slug: string
+  name: string
+  shortDescription: string
+  description: string
+  /** Products inside, with how many of each. */
+  items: { productId: string; quantity: number }[]
+  /** Paise. */
+  price: number
+  inStock: boolean
+  photoId: string | null
+  art: ArtName
+  tone: Tone
+  sortOrder: number
+  archived: boolean
+  createdAt: Date
+  updatedAt: Date
+}
+
+/** Remembers where an address is, so a repeat customer costs no lookup. */
+export interface GeoDoc {
+  _id: string
+  lat: number | null
+  lng: number | null
+  state: string
+  district: string
+  expiresAt: Date
 }
 
 export type EnquiryDoc = PartyEnquiry & { createdAt: Date }
@@ -89,6 +132,10 @@ export async function collections() {
     products: db.collection<ProductDoc>('products'),
     photos: db.collection<PhotoDoc>('photos'),
     orders: db.collection<OrderDoc>('orders'),
+    settings: db.collection<SettingsDoc>('settings'),
+    coupons: db.collection<CouponDoc>('coupons'),
+    hampers: db.collection<HamperDoc>('hampers'),
+    geo: db.collection<GeoDoc>('geocache'),
     enquiries: db.collection<EnquiryDoc>('partyEnquiries'),
     subscribers: db.collection<SubscriberDoc>('subscribers'),
     admins: db.collection<AdminDoc>('admins'),
