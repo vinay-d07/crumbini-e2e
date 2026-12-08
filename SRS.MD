@@ -279,8 +279,8 @@ All money is stored as integer **paise**; display with `en-IN` rupee format.
 | Slots | 12:00–14:00, 16:00–18:00, 19:00–21:00, each with a date |
 | Phone | +91 90000 00000 |
 | WhatsApp digits | 919000000000 (**fake; replace before publishing**) |
-| Email | hello@mscrumbini.example |
-| Instagram | @mscrumbini |
+| Email | hello@miss.crumbini.example |
+| Instagram | @miss.crumbini |
 
 Product fields: id, slug, name, category, price, short and long description, rating, review count, tags, allergens, weight, bestseller, new, eggless, in stock, options (choices with a price difference), art, tone, optional photo. Ratings and counts are sample data: do not display them. The full list is in Appendix B.
 
