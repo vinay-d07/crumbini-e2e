@@ -1,24 +1,15 @@
 import Link from 'next/link'
-import { favouritesFirst, type CategoryId } from '@crumbini/core'
-import { Art, Bite, HowItWorks, Scallop, Shot } from '@crumbini/ui'
+import { favouritesFirst } from '@crumbini/core'
+import { Art, Bite, HowItWorks, Shot } from '@crumbini/ui'
 import sweetThings from '@crumbini/ui/assets/brand/sweet-things.svg'
 import { Carousel } from '@/components/Carousel'
 import { ProductCard } from '@/components/ProductCard'
 import { Reveal } from '@/components/Reveal'
-import { getCategories, getProducts, getSettings } from '@/lib/data'
+import { getProducts, getSettings } from '@/lib/data'
 import { heroMedia, socialMedia, stripMedia } from '@/lib/data/media'
 
-const SIGNATURE: CategoryId[] = ['cupcakes', 'cookies', 'cakes', 'brownies']
-
-const QUOTES = [
-  'Packed like a gift. The little note made my whole week.',
-  'That brownie at midnight? A love language.',
-  'Eggless that doesn’t taste like an apology.',
-]
-
 export default async function HomePage() {
-  const [categories, products, settings] = await Promise.all([getCategories(), getProducts(), getSettings()])
-  const signature = SIGNATURE.flatMap((id) => categories.filter((c) => c.id === id))
+  const [products, settings] = await Promise.all([getProducts(), getSettings()])
   const handle = settings.contact.instagram
 
   return (
@@ -37,7 +28,6 @@ export default async function HomePage() {
             </p>
             <div className="actions">
               <Link href="/menu" className="btn btn-primary btn-lg">Explore the menu</Link>
-              <a href="#story" className="btn btn-lg">Meet Ms. Crumbini</a>
             </div>
           </div>
           <div className="hero-visual">
@@ -53,50 +43,6 @@ export default async function HomePage() {
             />
           </div>
         </div>
-      </section>
-
-      <Bite from="var(--bg)" to="var(--cocoa)" />
-      <section className="section story" id="story">
-        <Reveal className="container story-grid">
-          <div className="story-copy">
-            <h2 className="display">
-              Sweet things <br />
-              for sweet souls
-            </h2>
-            <p>
-              Ms. Crumbini is the girl who believes every feeling deserves dessert. Passed the exam? Cake. Got
-              ghosted? Brownie. Survived Monday? Honestly, make it a box.
-            </p>
-            <p>
-              We are a cloud kitchen, so there is no café and no queue. You order, we bake and box it, and it
-              comes to you.
-            </p>
-            <a href="#mood" className="btn btn-primary">Find your mood</a>
-          </div>
-          <Art name="whisk" className="story-art" />
-        </Reveal>
-      </section>
-      <Scallop from="var(--cocoa)" />
-
-      <section className="section categories anchor" id="mood">
-        <Reveal className="container">
-          <div className="section-head">
-            <div>
-              <p className="eyebrow">Signature cravings</p>
-              <h2 className="section-title">What&apos;s the mood today?</h2>
-            </div>
-            <Link href="/menu" className="text-link">View full menu</Link>
-          </div>
-          <div className="cat-grid">
-            {signature.map((category) => (
-              <Link key={category.id} href={`/menu?category=${category.id}`} className="cat-card">
-                <Shot art={category.art} tone={category.tone} />
-                <span className="cat-name">{category.name}</span>
-                <span className="cat-blurb">{category.blurb}</span>
-              </Link>
-            ))}
-          </div>
-        </Reveal>
       </section>
 
       <section className="section">
@@ -148,14 +94,6 @@ export default async function HomePage() {
                 <Shot key={i} art={tile.art} tone={tile.tone} photo={tile.photo} />
               ))}
             </div>
-            <ul className="talk-quotes">
-              {QUOTES.map((quote) => (
-                <li key={quote}>
-                  <blockquote>“{quote}”</blockquote>
-                  <span>Sample review</span>
-                </li>
-              ))}
-            </ul>
           </div>
         </Reveal>
       </section>
