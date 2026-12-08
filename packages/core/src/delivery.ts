@@ -96,4 +96,14 @@ export interface DeliveryQuote {
   km: number | null
   zone: PostZone | null
   message: string
+  /** The point the Porter fee was worked out from. */
+  pin?: { lat: number; lng: number } | null
+  /** "pin" when the customer placed it, "address" when it was guessed from the typed address. */
+  source?: 'pin' | 'address'
+}
+
+/** A usable map point: real numbers on Earth. Whether it is near enough is the distance rule's job. */
+export function isMapPoint(lat: unknown, lng: unknown): lat is number {
+  return typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng) &&
+    Math.abs(lat) <= 90 && Math.abs(lng) <= 180
 }

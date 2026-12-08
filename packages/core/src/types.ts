@@ -207,6 +207,8 @@ export interface Order {
   utr: string
   /** Straight-line distance from the kitchen, for Porter orders. */
   distanceKm: number | null
+  /** Where the customer put the pin on the map, for Porter orders. */
+  pin?: { lat: number; lng: number } | null
   coupon: string
   lines: OrderLine[]
   totals: Totals

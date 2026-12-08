@@ -12,6 +12,9 @@ export const orderRequestSchema = z.object({
     payment: z.string(),
     /** Porter inside Bengaluru, or India Post anywhere. */
     deliveryMethod: z.enum(['porter', 'india_post']),
+    /** Where the customer put the pin on the map. Porter only. */
+    lat: z.number().nullable().optional(),
+    lng: z.number().nullable().optional(),
   }),
   /** Link to the payment screenshot, from the upload step. */
   proofUrl: z.string().max(500),
@@ -153,6 +156,7 @@ export function buildOrder(
       paymentStatus: 'awaiting_verification',
       utr,
       distanceKm: pricing.delivery.method === 'porter' ? pricing.delivery.km : null,
+      pin: pricing.delivery.method === 'porter' ? pricing.delivery.pin ?? null : null,
       coupon: pricing.couponCode,
       lines,
       totals,

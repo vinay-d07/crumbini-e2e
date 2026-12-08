@@ -1,5 +1,5 @@
 import {
-  deliveryArea, haversineKm, indiaPostFee, localDeliveryFee, postZone,
+  deliveryArea, haversineKm, isMapPoint, indiaPostFee, localDeliveryFee, postZone,
   formatMoney, type DeliveryMethod, type DeliveryQuote, type StoreSettings,
 } from '@crumbini/core'
 import { geocodeAddress, lookupPincode } from './geo'
@@ -12,6 +12,9 @@ export interface QuoteInput {
   /** What the customer typed. Used if the pincode service does not know the pincode. */
   state: string
   weightGrams: number
+  /** Where the customer put the pin on the map. Used for Porter instead of guessing from the address. */
+  lat?: number | null
+  lng?: number | null
 }
 
 /** Works out the delivery fee for an address. Never throws: a failure is a message. */
@@ -28,27 +31,43 @@ export async function quoteDelivery(input: QuoteInput, settings: StoreSettings):
         message: 'Porter delivery is only for Bengaluru. Choose India Post for this address.',
       }
     }
-    if (input.address.trim().length < 8) {
+    const pinned = isMapPoint(input.lat, input.lng)
+    if (!pinned && input.address.trim().length < 8) {
       return { method: 'porter', fee: 0, deliverable: false, km: null, zone: null, message: 'Add your address to see the delivery fee.' }
     }
-    const place = await geocodeAddress(input.address, input.city, pincode)
+    // The customer's own pin beats any guess from the typed address.
+    let place: { lat: number; lng: number; precision?: string } | null
+    try {
+      place = pinned
+        ? { lat: input.lat as number, lng: input.lng as number }
+        : await geocodeAddress(input.address, input.city, pincode, { bengaluru: true })
+    } catch (error) {
+      console.error('Address lookup failed:', error)
+      return {
+        method: 'porter', fee: 0, deliverable: false, km: null, zone: null,
+        message: 'The address search is not answering right now. Place the pin on the map yourself.',
+      }
+    }
     if (!place) {
       return {
         method: 'porter', fee: 0, deliverable: false, km: null, zone: null,
-        message: 'We could not find that address on the map. Check the pincode or choose India Post.',
+        message: 'We could not find that address on the map. Place the pin yourself, or choose India Post.',
       }
     }
+    const source = pinned ? 'pin' : 'address'
+    const point = { lat: place.lat, lng: place.lng }
+    const rough = place.precision === 'pincode'
     const straight = haversineKm(settings.shop, place)
     const quote = localDeliveryFee(settings.localDelivery, straight)
     if (!quote.ok) {
       return {
-        method: 'porter', fee: 0, deliverable: false, km: quote.km, zone: null,
+        method: 'porter', fee: 0, deliverable: false, km: quote.km, zone: null, pin: point, source,
         message: `Sorry, that is about ${quote.roadKm} km away and we deliver up to ${settings.localDelivery.maxKm} km. India Post can still bring it to you.`,
       }
     }
     return {
-      method: 'porter', fee: quote.fee, deliverable: true, km: quote.km, zone: null,
-      message: `About ${quote.roadKm} km from the kitchen: ${formatMoney(quote.fee)}.`,
+      method: 'porter', fee: quote.fee, deliverable: true, km: quote.km, zone: null, pin: point, source,
+      message: `About ${quote.roadKm} km from the kitchen: ${formatMoney(quote.fee)}.${rough ? ' This is estimated from your pincode, so place the pin on the map for an exact fee.' : ''}`,
     }
   }
 
