@@ -87,6 +87,8 @@ export interface GeoDoc {
   _id: string
   lat: number | null
   lng: number | null
+  /** How closely the address was found. Missing on older entries. */
+  precision?: 'address' | 'area' | 'pincode'
   state: string
   district: string
   expiresAt: Date

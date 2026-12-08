@@ -66,11 +66,14 @@ export interface CheckoutDraft {
   payment: 'upi' | 'card' | 'cod'
   deliveryMethod: 'porter' | 'india_post'
   utr: string
+  /** Where the customer put the pin on the map. Porter only. */
+  lat: number | null
+  lng: number | null
 }
 
 const emptyDraft: CheckoutDraft = {
   name: '', phone: '', email: '', address: '', city: '', state: '', pincode: '', date: '', slotId: '', note: '',
-  payment: 'upi', deliveryMethod: 'porter', utr: '',
+  payment: 'upi', deliveryMethod: 'porter', utr: '', lat: null, lng: null,
 }
 
 interface DraftState {

@@ -40,6 +40,7 @@ export default async function OrderPage({ params }: PageProps<'/orders/[number]'
     ['Email', order.customer.email],
     ['Address', address],
     ['Pincode', order.address.pincode],
+    ...(order.pin ? [['Delivery pin', `https://www.google.com/maps?q=${order.pin.lat},${order.pin.lng}`] as [string, string]] : []),
     ["Customer's tracking link", `${storefront}/orders/${order.trackingToken}`],
   ]
 

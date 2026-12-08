@@ -42,6 +42,6 @@ export const storeSettings: StoreSettings = {
     phone: '+91 81979 61806',
     whatsapp: '918197961806',
     email: 'misscrumbini@gmail.com',
-    instagram: 'mscrumbini', // PLACEHOLDER
+    instagram: 'miss.crumbini',
   },
 }

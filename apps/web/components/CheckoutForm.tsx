@@ -9,7 +9,7 @@ import {
   type DeliveryMethod,
 } from '@crumbini/core'
 import { Art, EmptyState, OrderTotals } from '@crumbini/ui'
-import { placeOrder, quoteOrder, uploadProof, type QuoteResult } from '@/lib/actions'
+import { locateAddress, placeOrder, quoteOrder, uploadProof, type QuoteResult } from '@/lib/actions'
 import { rememberOrder } from '@/lib/order-history'
 import { forgetPendingOrder, keyForOrder } from '@/lib/pending-order'
 import { useBagStore, useDraftStore, type CheckoutDraft } from '@/lib/stores'
@@ -17,6 +17,7 @@ import { useFormErrors } from '@/lib/use-form-errors'
 import { BagNotices } from './BagNotices'
 import { Field, fieldProps } from './Field'
 import { MenuUnavailable } from './MenuUnavailable'
+import { PinMap } from './PinMap'
 import { Skeleton } from './Skeleton'
 import { useBag, useStore } from './StoreProvider'
 
@@ -104,13 +105,56 @@ export function CheckoutForm() {
   }, [placing])
 
   // The delivery fee is only worked out when the customer asks, once the whole address is in.
+  // The pin only matters for Porter. A moved pin counts as a changed address.
+  const pin = method === 'porter' && values.lat !== null && values.lng !== null
+    ? { lat: Math.round(values.lat * 1e5) / 1e5, lng: Math.round(values.lng * 1e5) / 1e5 }
+    : null
   const addressText = JSON.stringify({
     deliveryMethod: method, pincode: values.pincode.trim(), address: values.address.trim(),
-    city: values.city.trim(), state: values.state.trim(),
+    city: values.city.trim(), state: values.state.trim(), lat: pin?.lat ?? null, lng: pin?.lng ?? null,
   })
   const addressComplete =
     hasPincode(values.pincode) && values.address.trim().length >= 8 && values.city.trim().length >= 2 &&
-    (method !== 'india_post' || values.state.trim().length >= 2)
+    (method !== 'india_post' || values.state.trim().length >= 2) && (method !== 'porter' || pin !== null)
+
+  // Finding the address on the map is only a first guess; the customer moves the pin to the door.
+  const [locating, setLocating] = useState(false)
+  const [mapNote, setMapNote] = useState('')
+  const canFind = hasPincode(values.pincode) && values.address.trim().length >= 8
+  async function findOnMap() {
+    setLocating(true)
+    setMapNote('')
+    const found = await locateAddress(values.address.trim(), values.city.trim(), values.pincode.trim())
+    setLocating(false)
+    if (!found.ok) {
+      setMapNote('We could not find that address. Tap the map to place the pin on your door.')
+      return
+    }
+    update({ lat: found.lat, lng: found.lng })
+    setMapNote(found.precision === 'pincode'
+      ? 'We only found your pincode area. Drag the pin to your door.'
+      : 'Check the pin and drag it to your door if it is off.')
+  }
+  function useMyLocation() {
+    setMapNote('')
+    if (!navigator.geolocation) {
+      setMapNote('Your browser cannot share your location. Tap the map instead.')
+      return
+    }
+    setLocating(true)
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLocating(false)
+        update({ lat: position.coords.latitude, lng: position.coords.longitude })
+        setMapNote('Check the pin and drag it to your door if it is off.')
+      },
+      () => {
+        setLocating(false)
+        setMapNote('We could not get your location. Tap the map to place the pin.')
+      },
+      { enableHighAccuracy: true, timeout: 10_000 },
+    )
+  }
   const [asked, setAsked] = useState<string | null>(null)
   // The address that was priced no longer matches what is typed.
   const outdated = asked !== null && asked !== addressText
@@ -150,7 +194,11 @@ export function CheckoutForm() {
   const text = (key: 'name' | 'phone' | 'email' | 'address' | 'city' | 'state' | 'pincode' | 'note') => ({
     ...fieldProps(key, errors[key]),
     value: values[key],
-    onChange: (e: { target: { value: string } }) => set(key, e.target.value),
+    onChange: (e: { target: { value: string } }) => {
+      // A pin set for another pincode would be wrong for this one.
+      if (key === 'pincode' && e.target.value !== values.pincode && values.lat !== null) update({ lat: null, lng: null })
+      set(key, e.target.value)
+    },
     onBlur: () => onBlur(values, key),
   })
 
@@ -193,7 +241,7 @@ export function CheckoutForm() {
     if (utr && !/^[A-Za-z0-9]{6,30}$/.test(utr)) return fail('the UTR should be 6 to 30 letters and digits, or leave it empty')
 
     const order = {
-      details: { ...values },
+      details: { ...values, lat: pin?.lat ?? null, lng: pin?.lng ?? null },
       lines: lines.map(({ productId, selections, quantity }) => ({ productId, selections, quantity })),
       proofUrl,
       utr,
@@ -321,6 +369,32 @@ export function CheckoutForm() {
                 </fieldset>
               )}
 
+              {!bengaluru && (
+                <p className="notice span-2">
+                  Porter and the map are only for Bengaluru (560xxx pincodes). This address goes by India Post.
+                </p>
+              )}
+
+              {method === 'porter' && (
+                <div className="span-2 stack">
+                  <strong>Pin your door on the map</strong>
+                  <div className="actions">
+                    <button type="button" className="btn" disabled={!canFind || locating} onClick={() => void findOnMap()}>
+                      {locating ? 'Looking…' : 'Find my address'}
+                    </button>
+                    <button type="button" className="btn" disabled={locating} onClick={useMyLocation}>Use my location</button>
+                  </div>
+                  <PinMap
+                    center={settings.shop}
+                    pin={pin}
+                    onPin={(point) => update({ lat: point.lat, lng: point.lng })}
+                  />
+                  <p className="field-hint" role="status">
+                    {mapNote || (pin ? 'Drag the pin or tap the map to move it.' : 'Tap the map to drop a pin on your door. This sets your delivery fee and tells the rider where to go.')}
+                  </p>
+                </div>
+              )}
+
               {method === 'india_post' && (
                 <>
                   <Field id="state" label="State" error={errors.state} className="span-2">
@@ -376,7 +450,7 @@ export function CheckoutForm() {
                 </button>
                 {!addressComplete && (
                   <p className="field-hint">
-                    Add your full address, city and pincode{method === 'india_post' ? ' and state' : ''} first, then we will work out the delivery fee.
+                    Add your full address, city and pincode{method === 'india_post' ? ' and state' : ' and pin your door on the map'} first, then we will work out the delivery fee.
                   </p>
                 )}
                 {addressComplete && outdated && !quoting && (

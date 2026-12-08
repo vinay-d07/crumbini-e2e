@@ -20,6 +20,22 @@ function publicMessage(error: unknown, fallback: string): string {
 
 const UNREACHABLE = 'We could not reach the kitchen.'
 
+/** Says what actually went wrong with a delivery fee request, without exposing internals. */
+function quoteFailure(error: unknown): string {
+  console.error('Delivery fee request failed:', error)
+  if (error instanceof ApiError) {
+    if (error.status === 422 || error.status === 429) return error.message
+    if (error.status === 401) return 'The shop and its kitchen server do not agree on their access key (401). The owner needs to check STOREFRONT_API_KEY.'
+    if (error.status === 503) return `The kitchen server is not set up fully (503): ${error.message}`
+    return `The kitchen server hit a problem while working out the fee (${error.status}). Please try again in a minute.`
+  }
+  const name = error instanceof Error ? error.name : ''
+  if (name === 'TimeoutError' || name === 'AbortError') {
+    return 'Finding your address took too long. Please place the pin on the map yourself and try again.'
+  }
+  return 'We could not reach the kitchen server to work out the fee. Check your connection and try again.'
+}
+
 export type PlaceOrderResult =
   | { ok: true; token: string }
   | { ok: false; message: string; refresh: boolean }
@@ -61,6 +77,8 @@ export interface QuoteRequest {
   state: string
   phone: string
   couponCode: string
+  lat: number | null
+  lng: number | null
 }
 
 /** The delivery fee and coupon, worked out by the kitchen's server. */
@@ -68,7 +86,7 @@ export async function quoteOrder(request: QuoteRequest): Promise<QuoteResult> {
   try {
     return { ok: true, ...(await send<Omit<Extract<QuoteResult, { ok: true }>, 'ok'>>('/quote', request)) }
   } catch (error) {
-    return { ok: false, message: publicMessage(error, 'We could not work out the delivery fee. Please try again.') }
+    return { ok: false, message: quoteFailure(error) }
   }
 }
 
@@ -125,5 +143,22 @@ export async function recordEnquiry(enquiry: PartyEnquiryInput): Promise<void> {
     await send('/enquiries', enquiry)
   } catch (error) {
     console.error(error)
+  }
+}
+
+export type LocateResult =
+  | { ok: true; lat: number; lng: number; precision: 'address' | 'area' | 'pincode' }
+  | { ok: false }
+
+/** Guesses where an address is on the map. The customer then checks and moves the pin. */
+export async function locateAddress(address: string, city: string, pincode: string): Promise<LocateResult> {
+  try {
+    const result = await send<{ found: boolean; lat?: number; lng?: number; precision?: 'address' | 'area' | 'pincode' }>(
+      '/locate', { address, city, pincode },
+    )
+    return result.found ? { ok: true, lat: result.lat!, lng: result.lng!, precision: result.precision ?? 'address' } : { ok: false }
+  } catch (error) {
+    console.error(error)
+    return { ok: false }
   }
 }

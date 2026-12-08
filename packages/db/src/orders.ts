@@ -31,6 +31,7 @@ export function toOrder(doc: OrderDoc): Order {
     paymentStatus: doc.paymentStatus === 'verified' ? 'verified' : 'awaiting_verification',
     utr: doc.utr ?? '',
     distanceKm: doc.distanceKm ?? null,
+    pin: doc.pin ?? null,
     coupon: doc.coupon ?? '',
     lines: doc.lines,
     totals: doc.totals,
@@ -59,9 +60,10 @@ export const quoteRequestSchema = z.object({
   pincode: z.string().max(10), address: z.string().max(400), city: z.string().max(80), state: z.string().max(80),
   phone: z.string().max(20),
   couponCode: z.string().max(40),
+  lat: z.number().nullable().optional(), lng: z.number().nullable().optional(),
 })
 
-type PricingInput = Pick<z.infer<typeof quoteRequestSchema>, 'lines' | 'deliveryMethod' | 'pincode' | 'address' | 'city' | 'state' | 'phone' | 'couponCode'>
+type PricingInput = Pick<z.infer<typeof quoteRequestSchema>, 'lines' | 'deliveryMethod' | 'pincode' | 'address' | 'city' | 'state' | 'phone' | 'couponCode' | 'lat' | 'lng'>
 
 /** Subtotal and weight of the lines that are still on the menu. Unknown lines are left for buildOrder to refuse. */
 function bagFigures(lines: PricingInput['lines'], products: readonly Product[]) {
@@ -85,7 +87,7 @@ async function resolvePricing(
   const { subtotal, weightGrams } = bagFigures(input.lines, products)
   const delivery = await quoteDelivery({
     method: input.deliveryMethod, pincode: input.pincode, address: input.address, city: input.city,
-    state: input.state, weightGrams,
+    state: input.state, weightGrams, lat: input.lat, lng: input.lng,
   }, settings)
   const checked = await checkCoupon(input.couponCode, subtotal, normalisePhone(input.phone), now)
   const applied = checked?.ok ? checked : null

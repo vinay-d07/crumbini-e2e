@@ -1,19 +1,16 @@
 import Link from 'next/link'
-import { favouritesFirst, type CategoryId } from '@crumbini/core'
+import { favouritesFirst } from '@crumbini/core'
 import { Art, Bite, HowItWorks, Shot } from '@crumbini/ui'
 import sweetThings from '@crumbini/ui/assets/brand/sweet-things.svg'
 import { Carousel } from '@/components/Carousel'
 import { ProductCard } from '@/components/ProductCard'
 import { Reveal } from '@/components/Reveal'
-import { getCategories, getProducts } from '@/lib/data'
-import { heroMedia } from '@/lib/data/media'
-import { reviews } from '@/lib/data/reviews'
-
-const SIGNATURE: CategoryId[] = ['cupcakes', 'cookies', 'cakes', 'brownies']
+import { getProducts, getSettings } from '@/lib/data'
+import { heroMedia, socialMedia, stripMedia } from '@/lib/data/media'
 
 export default async function HomePage() {
-  const [categories, products] = await Promise.all([getCategories(), getProducts()])
-  const signature = SIGNATURE.flatMap((id) => categories.filter((c) => c.id === id))
+  const [products, settings] = await Promise.all([getProducts(), getSettings()])
+  const handle = settings.contact.instagram
 
   return (
     <>
@@ -31,7 +28,6 @@ export default async function HomePage() {
             </p>
             <div className="actions">
               <Link href="/menu" className="btn btn-primary btn-lg">Explore the menu</Link>
-              <Link href="/about" className="btn btn-lg">Meet Ms. Crumbini</Link>
             </div>
           </div>
           <div className="hero-visual">
@@ -47,27 +43,6 @@ export default async function HomePage() {
             />
           </div>
         </div>
-      </section>
-
-      <section className="section categories anchor" id="mood">
-        <Reveal className="container">
-          <div className="section-head">
-            <div>
-              <p className="eyebrow">Signature cravings</p>
-              <h2 className="section-title">What&apos;s the mood today?</h2>
-            </div>
-            <Link href="/menu" className="text-link">View full menu</Link>
-          </div>
-          <div className="cat-grid">
-            {signature.map((category) => (
-              <Link key={category.id} href={`/menu?category=${category.id}`} className="cat-card">
-                <Shot art={category.art} tone={category.tone} />
-                <span className="cat-name">{category.name}</span>
-                <span className="cat-blurb">{category.blurb}</span>
-              </Link>
-            ))}
-          </div>
-        </Reveal>
       </section>
 
       <section className="section">
@@ -86,28 +61,41 @@ export default async function HomePage() {
       </section>
 
       {/* Focusable so that keyboard users can pause it, as hovering does for pointers. */}
-      <div className="strip" tabIndex={0} role="group" aria-label="Customer reviews. Focus to pause.">
-        <div className="strip-track">
-          {/* The second copy makes the loop seamless, so screen readers skip it. */}
+      <div className="strip" tabIndex={0} role="group" aria-label="Photo strip. Focus it to pause.">
+        <div className="strip-track" aria-hidden="true">
           {[0, 1].map((copy) => (
-            <ul className="strip-row" key={copy} aria-hidden={copy === 1 || undefined}>
-              {reviews.map((review) => (
-                <li className="strip-tile review-card" key={review.name}>
-                  <span className="review-stars" role="img" aria-label={`${review.rating} out of 5 stars`}>
-                    {'★'.repeat(review.rating)}
-                  </span>
-                  <blockquote>“{review.text}”</blockquote>
-                  <span className="review-name">{review.name}</span>
-                  <span className="review-source">Google review</span>
-                </li>
+            <div className="strip-row" key={copy}>
+              {stripMedia.map((tile, i) => (
+                <div className="strip-tile" key={i}>
+                  <Shot art={tile.art} tone={tile.tone} photo={tile.photo} />
+                </div>
               ))}
-            </ul>
+            </div>
           ))}
         </div>
       </div>
 
       <section className="section">
         <Reveal><HowItWorks /></Reveal>
+      </section>
+
+      <section className="section talk">
+        <Reveal className="container">
+          <div className="talk-card">
+            <div className="section-head section-head-center">
+              <h2 className="section-title">Loved the dessert? Don&apos;t ghost us.</h2>
+              <p>Follow along for new drops, box reveals and behind-the-scenes crumbs.</p>
+              <a className="handle" href={`https://www.instagram.com/${handle}/`} target="_blank" rel="noreferrer">
+                @{handle}
+              </a>
+            </div>
+            <div className="talk-grid">
+              {socialMedia.map((tile, i) => (
+                <Shot key={i} art={tile.art} tone={tile.tone} photo={tile.photo} />
+              ))}
+            </div>
+          </div>
+        </Reveal>
       </section>
 
       <Bite from="var(--bg)" to="var(--pink)" />

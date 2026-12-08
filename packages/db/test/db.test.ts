@@ -267,6 +267,27 @@ describe('payment and store rules', () => {
   })
 })
 
+describe('delivery pin', () => {
+  it('prices Porter from the pin, with no address lookup, and says so', async () => {
+    const first = await request()
+    const base = { lines: first.lines, deliveryMethod: 'porter' as const, pincode: '560078', address: '', city: '', state: '', phone: '', couponCode: '' }
+    // Roughly 5 km from the shop.
+    const pin = { lat: storeSettings.shop.lat + 0.03, lng: storeSettings.shop.lng + 0.02 }
+    const quote = await quoteOrder({ ...base, ...pin }, NOW)
+    expect(quote.delivery).toMatchObject({ deliverable: true, source: 'pin', pin })
+    expect(quote.delivery.km).toBeGreaterThan(3)
+  })
+
+  it('refuses a pin beyond the delivery range, and a pin that is not a place', async () => {
+    const first = await request()
+    const base = { lines: first.lines, deliveryMethod: 'porter' as const, pincode: '560078', address: '', city: '', state: '', phone: '', couponCode: '' }
+    const far = await quoteOrder({ ...base, lat: 28.61, lng: 77.2 }, NOW)
+    expect(far.delivery.deliverable).toBe(false)
+    const junk = await quoteOrder({ ...base, lat: 999, lng: 0 }, NOW)
+    expect(junk.delivery.deliverable).toBe(false)
+  })
+})
+
 describe('finding orders', () => {
   it('needs both the order number and the mobile number', async () => {
     const { number, token } = await place()
