@@ -56,13 +56,19 @@ export function localDeliveryFee(config: LocalDeliveryConfig, straightKm: number
   return { ok: true, fee: config.baseFee + extra * config.perKm, km, roadKm }
 }
 
-const METRO_DISTRICTS = /delhi|mumbai|kolkata|chennai|hyderabad|pune|ahmedabad/i
+/** Upper limit in straight-line km of each India Post band. Beyond the last one is 'remote'. */
+export const POST_ZONE_KM = { near: 200, mid: 1000, far: 2000 } as const
 
-/** Which India Post price band a destination falls in. */
-export function postZone(config: IndiaPostConfig, state: string, district = ''): PostZone {
-  const norm = (v: string) => v.trim().toLowerCase()
-  if (norm(state) === norm(config.homeState)) return 'state'
-  return METRO_DISTRICTS.test(`${district} ${state}`) ? 'metro' : 'rest'
+/** Which India Post price band a straight-line distance from the kitchen falls in. */
+export function postZone(straightKm: number): PostZone {
+  if (straightKm <= POST_ZONE_KM.near) return 'near'
+  if (straightKm <= POST_ZONE_KM.mid) return 'mid'
+  return straightKm <= POST_ZONE_KM.far ? 'far' : 'remote'
+}
+
+/** Used only when the destination cannot be found on the map: the home state is near, anything else is far. */
+export function postZoneFromState(config: IndiaPostConfig, state: string): PostZone {
+  return state.trim().toLowerCase() === config.homeState.trim().toLowerCase() ? 'near' : 'far'
 }
 
 export function indiaPostFee(config: IndiaPostConfig, zone: PostZone, grams: number): number {
@@ -92,7 +98,7 @@ export interface DeliveryQuote {
   /** Paise. Zero when the address cannot be served. */
   fee: number
   deliverable: boolean
-  /** Straight-line km from the kitchen, Porter only. */
+  /** Straight-line km from the kitchen. Null if the place could not be found. */
   km: number | null
   zone: PostZone | null
   message: string

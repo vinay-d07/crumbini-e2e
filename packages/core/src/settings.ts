@@ -10,16 +10,18 @@ export const storeSettings: StoreSettings = {
   },
   storeClosed: { closed: false, message: 'Bringing you something new. We will be back soon!' },
   // Starting rates, all editable in the admin app.
-  localDelivery: { baseFee: 4000, baseKm: 3, perKm: 1200, maxKm: 15, roadFactor: 1.3 },
-  // PLACEHOLDER: approximate Speed Post rates. Check against the post office and edit in the admin app.
+  localDelivery: { baseFee: 5000, baseKm: 3, perKm: 1500, maxKm: 15, roadFactor: 1.3 },
+  // PLACEHOLDER: approximate Speed Post rates by distance band (up to 200 / 1000 / 2000 km, and beyond).
+  // Check against the post office and edit in the admin app.
   indiaPost: {
     homeState: 'Karnataka',
     slabs: {
-      state: [{ upToGrams: 500, fee: 6000 }, { upToGrams: 1000, fee: 9000 }, { upToGrams: 2000, fee: 13000 }],
-      metro: [{ upToGrams: 500, fee: 8000 }, { upToGrams: 1000, fee: 12000 }, { upToGrams: 2000, fee: 18000 }],
-      rest: [{ upToGrams: 500, fee: 9000 }, { upToGrams: 1000, fee: 14000 }, { upToGrams: 2000, fee: 21000 }],
+      near: [{ upToGrams: 500, fee: 7000 }, { upToGrams: 1000, fee: 11000 }, { upToGrams: 2000, fee: 16000 }],
+      mid: [{ upToGrams: 500, fee: 11000 }, { upToGrams: 1000, fee: 17000 }, { upToGrams: 2000, fee: 25000 }],
+      far: [{ upToGrams: 500, fee: 15000 }, { upToGrams: 1000, fee: 23000 }, { upToGrams: 2000, fee: 34000 }],
+      remote: [{ upToGrams: 500, fee: 19000 }, { upToGrams: 1000, fee: 29000 }, { upToGrams: 2000, fee: 43000 }],
     },
-    extraPer500g: { state: 3000, metro: 4000, rest: 5000 },
+    extraPer500g: { near: 3500, mid: 5500, far: 7500, remote: 9500 },
     packingFee: 2000,
   },
   deliveryFee: 4000, // Shown before an address is known. The real fee comes from the distance.

@@ -4,7 +4,7 @@ import {
   courierWarnings, couriersFor, deliveryArea, fieldErrors, filterProducts, nextStatus, paymentMethodsFor,
   pricingFor, formatMoney, kitchenDate, lineKey, normalisePhone, parseProductFilters,
   partyEnquiryMessage, partyEnquirySchema, priceSelection, relatedProducts, whatsappUrl,
-  applyCoupon, haversineKm, indiaPostFee, localDeliveryFee, postZone, storeSettings,
+  applyCoupon, haversineKm, indiaPostFee, localDeliveryFee, postZone, postZoneFromState, storeSettings,
   type Coupon, type Product, type StoreSettings,
 } from '../src'
 
@@ -209,17 +209,26 @@ describe('local delivery fee', () => {
 
 describe('india post fee', () => {
   const cfg = storeSettings.indiaPost
-  it('picks the zone from the state', () => {
-    expect(postZone(cfg, 'Karnataka')).toBe('state')
-    expect(postZone(cfg, 'Maharashtra', 'Mumbai')).toBe('metro')
-    expect(postZone(cfg, 'Bihar', 'Patna')).toBe('rest')
+  it('picks the zone from the distance', () => {
+    expect(postZone(150)).toBe('near')
+    expect(postZone(500)).toBe('mid')
+    expect(postZone(1500)).toBe('far')
+    expect(postZone(2500)).toBe('remote')
+  })
+  it('falls back to the state when the place is not found', () => {
+    expect(postZoneFromState(cfg, 'karnataka')).toBe('near')
+    expect(postZoneFromState(cfg, 'Bihar')).toBe('far')
   })
   it('takes the first weight band that fits, plus packing', () => {
-    expect(indiaPostFee(cfg, 'state', 400)).toBe(6000 + cfg.packingFee)
-    expect(indiaPostFee(cfg, 'rest', 900)).toBe(14000 + cfg.packingFee)
+    expect(indiaPostFee(cfg, 'near', 400)).toBe(7000 + cfg.packingFee)
+    expect(indiaPostFee(cfg, 'far', 900)).toBe(23000 + cfg.packingFee)
+  })
+  it('costs more the farther the parcel goes', () => {
+    expect(indiaPostFee(cfg, 'mid', 500)).toBeGreaterThan(indiaPostFee(cfg, 'near', 500))
+    expect(indiaPostFee(cfg, 'remote', 500)).toBeGreaterThan(indiaPostFee(cfg, 'far', 500))
   })
   it('adds per 500 g beyond the last band', () => {
-    expect(indiaPostFee(cfg, 'state', 2600)).toBe(13000 + 2 * 3000 + cfg.packingFee)
+    expect(indiaPostFee(cfg, 'near', 2600)).toBe(16000 + 2 * 3500 + cfg.packingFee)
   })
 })
 

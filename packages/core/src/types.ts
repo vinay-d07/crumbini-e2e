@@ -99,10 +99,11 @@ export interface LocalDeliveryConfig {
   roadFactor: number
 }
 
-export type PostZone = 'state' | 'metro' | 'rest'
+/** Distance bands from the kitchen, like Speed Post: up to 200 km, 1000 km, 2000 km, and beyond. */
+export type PostZone = 'near' | 'mid' | 'far' | 'remote'
 
 export interface IndiaPostConfig {
-  /** Home state of the kitchen, matched against the pincode's state. */
+  /** Home state of the kitchen. Only used as a guess when the destination cannot be placed on the map. */
   homeState: string
   /** Paise for each zone and weight band. A parcel takes the first band that fits. */
   slabs: Record<PostZone, { upToGrams: number; fee: number }[]>
