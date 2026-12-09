@@ -14,7 +14,10 @@ export async function getStoreSettings(): Promise<StoreSettings> {
     shop: { ...storeSettings.shop, ...doc.shop },
     storeClosed: { ...storeSettings.storeClosed, ...doc.storeClosed },
     localDelivery,
-    indiaPost: { ...storeSettings.indiaPost, ...doc.indiaPost },
+    // Rates saved before India Post moved to distance bands use the old zones: ignore them.
+    indiaPost: doc.indiaPost && 'near' in doc.indiaPost.slabs
+      ? { ...storeSettings.indiaPost, ...doc.indiaPost }
+      : storeSettings.indiaPost,
     deliveryFee: localDelivery.baseFee,
     freeDeliveryAbove: doc.freeDeliveryAbove ?? storeSettings.freeDeliveryAbove,
     outstation: {
@@ -78,8 +81,8 @@ const bands = z.array(band).length(3).refine(
 const money = z.number('Enter an amount.').int().min(0).max(MAX_FEE)
 
 const postSchema = z.object({
-  slabs: z.object({ state: bands, metro: bands, rest: bands }),
-  extraPer500g: z.object({ state: money, metro: money, rest: money }),
+  slabs: z.object({ near: bands, mid: bands, far: bands, remote: bands }),
+  extraPer500g: z.object({ near: money, mid: money, far: money, remote: money }),
   packingFee: money,
 })
 

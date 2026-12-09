@@ -20,20 +20,55 @@
   gap: 22px;
 }
 
-.hero-title {
-  font-size: clamp(2.5rem, 5.9vw, 4.9rem);
-  line-height: 0.95;
+.hero .eyebrow {
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.22em;
 }
 
+.hero-title {
+  font-size: clamp(2.75rem, 6.6vw, 5.6rem);
+  line-height: 1;
+  letter-spacing: -0.015em;
+  font-synthesis: none; /* the display face has one weight: never fake a bold */
+  text-wrap: balance;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The punchline: bigger, tilted, with a pink "sticker" offset and a hand-drawn squiggle. */
 .hero-title em {
+  position: relative;
+  display: inline-block;
+  margin-top: 0.12em;
+  padding-bottom: 0.16em;
   font-style: normal;
+  font-size: 1.16em;
   color: var(--red);
+  rotate: -2.5deg;
+  transform-origin: left center;
+  text-shadow: 0.04em 0.05em 0 var(--pink);
+}
+
+.hero-title em::after {
+  content: '';
+  position: absolute;
+  left: 0.02em;
+  right: 0.04em;
+  bottom: 0;
+  height: 0.16em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 10' preserveAspectRatio='none'%3E%3Cpath d='M0 5 Q5 0 10 5 T20 5 T30 5 T40 5' fill='none' stroke='%23d12914' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E")
+    center / 100% 100% no-repeat;
 }
 
 .hero-lead {
-  max-width: 44ch;
-  font-size: 1.12rem;
-  color: var(--muted);
+  max-width: 40ch;
+  font-size: clamp(1.1rem, 1.5vw, 1.28rem);
+  font-weight: 500;
+  line-height: 1.6;
+  letter-spacing: 0.005em;
+  color: color-mix(in srgb, var(--cocoa) 78%, transparent);
+  text-wrap: pretty;
 }
 
 .hero-visual {
@@ -67,7 +102,7 @@
     grid-template-columns: 1fr;
   }
   .hero-title {
-    font-size: clamp(2.5rem, 11vw, 4.9rem);
+    font-size: clamp(2.75rem, 12.5vw, 5rem);
   }
   .hero-visual {
     justify-self: center;

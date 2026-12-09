@@ -6,11 +6,11 @@ import {
   type OrderPricing,
 } from '@crumbini/core'
 import {
-  InputError, addSubscriber, addressKey, countUnverified, createCoupon, setStoreClosed, verifyPayment, advanceOrder, allowAttempt, base32Encode, cancelOrder, closeDb, createCategory,
+  InputError, addSubscriber, addressKey, countUnverified, createCoupon, setStoreClosed, verifyPayment, advanceOrder, allowAttempt, cancelOrder, closeDb, createCategory,
   createProduct, ensureIndexes, findOrderToken, getAdminOrder, getDb, getMenu, getOrderByToken,
   getOrdersByTokens, quoteOrder, getPhoto, getProductDoc, getSessionAdmin, listEnquiries, listSubscribers, logIn, logOut,
-  newTotpSecret, placeOrder, removeTestOwner, saveEnquiry, saveOwner, savePhoto, seedCatalog, setCourier, setProductArchived,
-  setProductInStock, setTracking, totpCode, updateProduct, type ProductInput,
+  placeOrder, saveEnquiry, saveOwner, savePhoto, seedCatalog, setCourier, setProductArchived,
+  setProductInStock, setTracking, updateProduct, type ProductInput,
 } from '../src'
 
 let server: MongoMemoryServer
@@ -19,7 +19,6 @@ beforeAll(async () => {
   server = await MongoMemoryServer.create()
   process.env.MONGODB_URI = server.getUri()
   process.env.MONGODB_DB = 'crumbini_test'
-  process.env.APP_SECRET = 'test-secret-that-is-long-enough-for-the-check'
   process.env.CLOUDINARY_CLOUD_NAME = 'testcloud'
 }, 600_000)
 
@@ -59,7 +58,7 @@ async function request(
   const km = haversineKm(storeSettings.shop, NEAR)
   const local = localDeliveryFee(storeSettings.localDelivery, km)
   const fee = post
-    ? indiaPostFee(storeSettings.indiaPost, postZone(storeSettings.indiaPost, 'Maharashtra', 'Pune'), quantity * (product.weightGrams ?? 500))
+    ? indiaPostFee(storeSettings.indiaPost, postZone(840), quantity * (product.weightGrams ?? 500))
     : local.ok ? local.fee : 0
   const pricing: OrderPricing = {
     delivery: { method: post ? 'india_post' : 'porter', fee, deliverable: true, km, zone: null, message: '' },
@@ -363,29 +362,18 @@ describe('enquiries', () => {
 describe('sign-in', () => {
   const email = 'owner@example.com'
   const password = 'a long test password'
-  const at = (ms: number, secret: string) => totpCode(secret, Math.floor(ms / 30_000))
   const T = Date.parse('2026-11-29T06:00:00Z')
 
-  async function owner() {
-    const secret = newTotpSecret()
-    await saveOwner(email, password, secret)
-    return secret
-  }
-  const attempt = (secret: string, over: Partial<Parameters<typeof logIn>[0]> = {}, now = T) =>
-    logIn({ email, password, code: at(now, secret), address: '10.0.0.1', ...over }, now)
+  const owner = () => saveOwner(email, password)
+  const attempt = (over: Partial<Parameters<typeof logIn>[0]> = {}, now = T) =>
+    logIn({ email, password, address: '10.0.0.1', ...over }, now)
 
-  it('matches the published code examples', () => {
-    const secret = base32Encode(Buffer.from('12345678901234567890'))
-    expect(totpCode(secret, 1)).toBe('287082')
-    expect(totpCode(secret, Math.floor(1111111109 / 30))).toBe('081804')
-  })
-  it('needs the password and the code, and uses each code once', async () => {
-    const secret = await owner()
-    expect(await attempt(secret, { password: 'wrong password!' })).toEqual({ ok: false, reason: 'invalid' })
-    expect(await attempt(secret, { code: '000000' })).toEqual({ ok: false, reason: 'invalid' })
-    const good = await attempt(secret)
+  it('needs the right email and password, and a session ends on time or on sign-out', async () => {
+    await owner()
+    expect(await attempt({ password: 'wrong password!' })).toEqual({ ok: false, reason: 'invalid' })
+    expect(await attempt({ email: 'someone@else.example' })).toEqual({ ok: false, reason: 'invalid' })
+    const good = await attempt()
     expect(good.ok).toBe(true)
-    expect(await attempt(secret)).toEqual({ ok: false, reason: 'invalid' })
     if (!good.ok) return
     expect((await getSessionAdmin(good.token, new Date(T)))?.email).toBe(email)
     expect(await getSessionAdmin(good.token, new Date(T + 13 * 3_600_000))).toBeNull()
@@ -393,47 +381,38 @@ describe('sign-in', () => {
     expect(await getSessionAdmin(good.token, new Date(T))).toBeNull()
   })
   it('locks an account after five attempts in a window', async () => {
-    const secret = await owner()
-    for (let i = 0; i < 5; i++) await attempt(secret, { password: 'wrong password!' })
-    expect(await attempt(secret)).toEqual({ ok: false, reason: 'too_many' })
-    expect((await attempt(secret, {}, T + 16 * 60_000)).ok).toBe(true)
+    await owner()
+    for (let i = 0; i < 5; i++) await attempt({ password: 'wrong password!' })
+    expect(await attempt()).toEqual({ ok: false, reason: 'too_many' })
+    expect((await attempt({}, T + 16 * 60_000)).ok).toBe(true)
   })
-  it('stores neither the password, the code secret nor the session value', async () => {
-    const secret = await owner()
-    const result = await attempt(secret)
+  it('stores neither the password nor the session value', async () => {
+    await owner()
+    const result = await attempt()
     const db = await getDb()
     const stored = JSON.stringify([
       await db.collection('admins').find().toArray(), await db.collection('sessions').find().toArray(),
     ])
-    expect(stored).not.toContain(secret)
     expect(stored).not.toContain(password)
     if (result.ok) expect(stored).not.toContain(result.token)
   })
-  it('allows a test account without a code only when switched on, never in production', async () => {
-    const login = () => logIn({ email, password, code: '', address: '10.0.0.2' }, T)
-    await expect(saveOwner(email, password, null)).rejects.toBeInstanceOf(InputError)
-    process.env.ADMIN_ALLOW_NO_2FA = '1'
-    const before = process.env.NODE_ENV
-    try {
-      await saveOwner(email, password, null)
-      const result = await login()
-      expect(result.ok).toBe(true)
-      process.env.NODE_ENV = 'production'
-      expect(await login()).toEqual({ ok: false, reason: 'invalid' })
-      if (result.ok) expect(await getSessionAdmin(result.token, new Date(T))).toBeNull()
-      process.env.NODE_ENV = before
-      delete process.env.ADMIN_ALLOW_NO_2FA
-      expect(await login()).toEqual({ ok: false, reason: 'invalid' })
-      expect(await removeTestOwner(email)).toBe(true)
-      await owner()
-      expect(await removeTestOwner(email)).toBe(false)
-    } finally {
-      process.env.NODE_ENV = before
-      delete process.env.ADMIN_ALLOW_NO_2FA
-    }
+  it('refuses a short password and a bad email', async () => {
+    await expect(saveOwner(email, 'short')).rejects.toBeInstanceOf(InputError)
+    await expect(saveOwner('not-an-email', password)).rejects.toBeInstanceOf(InputError)
+  })
+  it('lets an account that still carries an old authenticator secret in with the password alone', async () => {
+    const db = await getDb()
+    await owner()
+    await db.collection('admins').updateOne({ email }, { $set: { totpSecret: 'old', lastTotpStep: 5 } })
+    const result = await attempt()
+    expect(result.ok).toBe(true)
+    // Resetting the password clears the leftovers.
+    await owner()
+    expect(await db.collection('admins').findOne({ email, totpSecret: { $exists: true } })).toBeNull()
   })
   it('signs everyone out when the password is reset', async () => {
-    const result = await attempt(await owner())
+    await owner()
+    const result = await attempt()
     await owner()
     if (result.ok) expect(await getSessionAdmin(result.token, new Date(T))).toBeNull()
   })

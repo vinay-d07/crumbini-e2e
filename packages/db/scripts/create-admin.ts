@@ -1,9 +1,9 @@
-// Creates the owner account, or resets its password and authenticator.
+// Creates the owner account, or resets its password.
 // Run it yourself in a terminal: npm run admin:create
 import { createInterface } from 'node:readline'
 import { Writable } from 'node:stream'
 import {
-  MIN_PASSWORD_LENGTH, closeDb, ensureIndexes, findOwner, matchTotp, newTotpSecret, saveOwner, totpUri,
+  MIN_PASSWORD_LENGTH, closeDb, ensureIndexes, findOwner, saveOwner,
 } from '../src'
 import { explain, loadEnv } from './env'
 
@@ -39,7 +39,7 @@ try {
   await ensureIndexes()
   const email = (await ask('Owner email: ')).trim()
   if (await findOwner(email)) {
-    const answer = await ask('This account exists. Reset its password and authenticator? (yes/no): ')
+    const answer = await ask('This account exists. Reset its password? (yes/no): ')
     if (answer.trim().toLowerCase() !== 'yes') throw new Error('Nothing was changed.')
   }
   const password = await ask(`Password (at least ${MIN_PASSWORD_LENGTH} characters, not shown): `, true)
@@ -48,20 +48,8 @@ try {
     throw new Error('The passwords differ. Nothing was changed.')
   }
 
-  const secret = newTotpSecret()
-  console.log('\nIn your authenticator app choose "enter a setup key" (time-based) and type:')
-  console.log(`  ${secret.match(/.{1,4}/g)!.join(' ')}`)
-  console.log(`Or, if the app accepts a link:\n  ${totpUri(email, secret)}\n`)
-
-  let confirmed = false
-  for (let attempt = 0; attempt < 3 && !confirmed; attempt++) {
-    confirmed = matchTotp(secret, await ask('Enter the 6-digit code the app shows: ')) !== null
-    if (!confirmed) console.log('That code does not match. Check the key and your computer clock.')
-  }
-  if (!confirmed) throw new Error('The code could not be confirmed. Nothing was changed.')
-
-  await saveOwner(email, password, secret)
-  console.log('Saved. Clear this terminal, then sign in to the admin app with your next code.')
+  await saveOwner(email, password)
+  console.log('Saved. Clear this terminal, then sign in to the admin app with your email and password.')
 } catch (error) {
   console.error(explain(error))
   process.exitCode = 1

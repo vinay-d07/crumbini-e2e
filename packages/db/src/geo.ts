@@ -99,6 +99,28 @@ export async function geocodeAddress(
   return found
 }
 
+/** The rough centre of a pincode, enough to work out an India Post distance band. Null if not found. */
+export async function geocodePincode(pincode: string): Promise<Place | null> {
+  if (!/^[1-9]\d{5}$/.test(pincode)) return null
+  const key = `pc:${pincode}`
+  const { geo } = await collections()
+  const cached = await geo.findOne({ _id: key })
+  if (cached) return cached.lat === null || cached.lng === null ? null : { lat: cached.lat, lng: cached.lng }
+
+  const place = await nominatim({ postalcode: pincode })
+  await geo.updateOne(
+    { _id: key },
+    {
+      $set: {
+        lat: place?.lat ?? null, lng: place?.lng ?? null, state: '', district: '',
+        expiresAt: new Date(Date.now() + (place ? 90 * DAY : 60 * 60 * 1000)),
+      },
+    },
+    { upsert: true },
+  )
+  return place
+}
+
 export interface PincodeInfo {
   state: string
   district: string

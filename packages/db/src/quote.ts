@@ -1,8 +1,8 @@
 import {
-  deliveryArea, haversineKm, isMapPoint, indiaPostFee, localDeliveryFee, postZone,
-  formatMoney, type DeliveryMethod, type DeliveryQuote, type StoreSettings,
+  deliveryArea, haversineKm, isMapPoint, indiaPostFee, localDeliveryFee, postZone, postZoneFromState,
+  formatMoney, type DeliveryMethod, type DeliveryQuote, type PostZone, type StoreSettings,
 } from '@crumbini/core'
-import { geocodeAddress, lookupPincode } from './geo'
+import { geocodeAddress, geocodePincode, lookupPincode } from './geo'
 
 export interface QuoteInput {
   method: DeliveryMethod
@@ -71,16 +71,26 @@ export async function quoteDelivery(input: QuoteInput, settings: StoreSettings):
     }
   }
 
-  const info = await lookupPincode(pincode)
-  const state = info?.state || input.state
-  if (!state.trim()) {
-    return { method: 'india_post', fee: 0, deliverable: false, km: null, zone: null, message: 'Add your state to see the postage.' }
+  // The price band comes from how far the parcel travels. If the pincode cannot be placed on the map,
+  // guess from the state instead.
+  const place = await geocodePincode(pincode)
+  let zone: PostZone
+  let km: number | null = null
+  if (place) {
+    km = Math.round(haversineKm(settings.shop, place))
+    zone = postZone(km)
+  } else {
+    const info = await lookupPincode(pincode)
+    const state = info?.state || input.state
+    if (!state.trim()) {
+      return { method: 'india_post', fee: 0, deliverable: false, km: null, zone: null, message: 'Add your state to see the postage.' }
+    }
+    zone = postZoneFromState(settings.indiaPost, state)
   }
-  const zone = postZone(settings.indiaPost, state, info?.district ?? input.city)
   const grams = Math.max(input.weightGrams, 1)
   const fee = indiaPostFee(settings.indiaPost, zone, grams)
   return {
-    method: 'india_post', fee, deliverable: true, km: null, zone,
-    message: `India Post for about ${(grams / 1000).toFixed(1)} kg: ${formatMoney(fee)}.`,
+    method: 'india_post', fee, deliverable: true, km, zone,
+    message: `India Post${km === null ? '' : `, about ${km} km`}, for about ${(grams / 1000).toFixed(1)} kg: ${formatMoney(fee)}.`,
   }
 }

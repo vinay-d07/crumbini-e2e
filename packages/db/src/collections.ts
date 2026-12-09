@@ -107,10 +107,6 @@ export interface AdminDoc {
   email: string
   role: 'owner'
   passwordHash: string
-  /** Encrypted with APP_SECRET. Empty only for the local test account. */
-  totpSecret: string
-  /** The newest code time-step already used, so a code works once. */
-  lastTotpStep: number
   createdAt: Date
 }
 

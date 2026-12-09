@@ -8,8 +8,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "setup": "tsx scripts/setup.ts",
+    "import:catalogue": "tsx scripts/import-catalogue.ts",
     "admin:create": "tsx scripts/create-admin.ts",
-    "admin:dummy": "tsx scripts/dummy-admin.ts",
     "local": "tsx scripts/local-db.ts"
   },
   "dependencies": {
