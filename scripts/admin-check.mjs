@@ -2,7 +2,7 @@
 // Run through scripts/e2e.mjs after the shop check, which leaves two Bengaluru orders.
 import sharp from 'sharp'
 import {
-  ADMIN, BASE, SHOTS, axe, check, finish, launch, overflow, requireE2E, totp, watch,
+  ADMIN, BASE, SHOTS, axe, check, finish, launch, overflow, requireE2E, watch,
 } from './check-lib.mjs'
 
 requireE2E()
@@ -46,13 +46,10 @@ try {
   const signIn = admin.getByRole('button', { name: 'Sign in' })
   await admin.getByLabel('Email').fill(owner.email)
   await admin.getByLabel('Password').fill('definitely not it')
-  await admin.getByLabel('6-digit code from your authenticator app').fill('000000')
   await signIn.click()
-  await admin.getByText('Check your email, password and code').waitFor()
+  await admin.getByText('Check your email and password').waitFor()
   check((await admin.getByLabel('Email').inputValue()) === owner.email, 'typed email kept after an error')
   await admin.getByLabel('Password').fill(owner.password)
-  await admin.getByLabel('6-digit code from your authenticator app')
-    .fill(totp(owner.secret, Math.floor(Date.now() / 30_000)))
   await signIn.click()
   await admin.getByRole('heading', { level: 1, name: 'Orders' }).waitFor()
   const cookie = (await adminContext.cookies()).find((c) => c.name === 'crumbini_admin')

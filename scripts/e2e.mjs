@@ -76,8 +76,6 @@ try {
     ...process.env,
     MONGODB_URI: database.uri,
     MONGODB_DB: database.db,
-    // The test owner's code secret was sealed with the database script's secret.
-    APP_SECRET: database.appSecret,
     STOREFRONT_API_KEY: randomBytes(32).toString('hex'),
     ADMIN_API_URL: ADMIN,
     STOREFRONT_URL: SHOP,

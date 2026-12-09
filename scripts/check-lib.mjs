@@ -1,5 +1,4 @@
 // Shared helpers for the browser checks. Uses an installed Edge or Chrome.
-import { createHmac } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { AxeBuilder } from '@axe-core/playwright'
 import { chromium } from 'playwright'
@@ -95,15 +94,4 @@ export async function axe(page, name) {
   for (const v of violations) {
     check(false, `${name} axe ${v.id}`, v.nodes.slice(0, 4).map((n) => `${n.target.join(' ')} [${n.any[0]?.message ?? ''}]`).join(' | '))
   }
-}
-
-/** The code an authenticator app would show for this time-step. */
-export function totp(secret, step) {
-  const bits = [...secret].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('')
-  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)))
-  const counter = Buffer.alloc(8)
-  counter.writeBigUInt64BE(BigInt(step))
-  const digest = createHmac('sha1', key).update(counter).digest()
-  const number = (digest.readUInt32BE(digest[19] & 15) & 0x7fffffff) % 1_000_000
-  return String(number).padStart(6, '0')
 }

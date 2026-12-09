@@ -2,7 +2,7 @@
   "$schema": "https://turborepo.com/schema.json",
   "ui": "stream",
   "globalPassThroughEnv": [
-    "MONGODB_URI", "MONGODB_DB", "MONGODB_DNS_SERVERS", "APP_SECRET", "STOREFRONT_API_KEY", "ADMIN_API_URL", "STOREFRONT_URL", "ADMIN_ALLOW_NO_2FA"
+    "MONGODB_URI", "MONGODB_DB", "MONGODB_DNS_SERVERS", "STOREFRONT_API_KEY", "ADMIN_API_URL", "STOREFRONT_URL"
   ],
   "tasks": {
     "build": {

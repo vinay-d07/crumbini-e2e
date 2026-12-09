@@ -13,18 +13,11 @@ Needs Node 24 and a MongoDB Atlas cluster.
 2. Copy `.env.example` to `.env` and fill it in. In Atlas, allow this computer's IP under
    **Network Access**.
 3. `npm run db:setup` creates the indexes and loads the sample menu. It is safe to run again.
-4. `npm run admin:create` creates the owner account. Run it in your own terminal: it asks for a
-   password and sets up an authenticator app.
+4. `npm run admin:create` creates the owner account. Run it in your own terminal: it asks for an
+   email and a password (at least 12 characters). Sign in to the admin with just those two.
 5. `npm run dev`, then open the shop at http://localhost:3000 and the admin at http://localhost:3001.
 
-Running `admin:create` again for the same email resets the password and authenticator.
-
-### Test account without an authenticator
-
-For local testing only. Add `ADMIN_ALLOW_NO_2FA="1"` to `.env`, run `npm run admin:dummy`, and sign
-in with the email and password it prints, leaving the code empty. It works only with `npm run dev`,
-and only for a database whose name ends in `_dev`. Remove the account with
-`npm run admin:dummy -- --remove`.
+Running `admin:create` again for the same email resets the password and signs that account out everywhere.
 
 ## Commands
 
@@ -86,7 +79,7 @@ npm run dev -w @crumbini/web
    limited to reading and writing that one database. Run `npm run db:setup -- --no-seed` against it,
    add the real menu, and test a restore from a backup.
 2. **Apps:** two hosting projects from this repository, `apps/web` and `apps/admin`. Give the admin
-   `MONGODB_URI`, `MONGODB_DB`, `APP_SECRET`, `STOREFRONT_API_KEY` and `STOREFRONT_URL`; give the
+   `MONGODB_URI`, `MONGODB_DB`, `STOREFRONT_API_KEY` and `STOREFRONT_URL`; give the
    shop `STOREFRONT_API_KEY` and `ADMIN_API_URL`. Use new secrets.
 3. **Atlas network access:** hosts without fixed IP addresses need `0.0.0.0/0`, so use a long,
    unique database password.

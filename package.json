@@ -18,8 +18,7 @@
     "check:browser": "node scripts/e2e.mjs",
     "db:setup": "npm run setup -w @crumbini/db --",
     "db:local": "npm run local -w @crumbini/db",
-    "admin:create": "npm run admin:create -w @crumbini/db",
-    "admin:dummy": "npm run admin:dummy -w @crumbini/db --"
+    "admin:create": "npm run admin:create -w @crumbini/db"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
