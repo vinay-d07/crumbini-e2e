@@ -20,6 +20,17 @@ const config: NextConfig = {
   htmlLimitedBots: /.*/,
   // Room for the payment screenshot, which the browser shrinks first.
   experimental: { serverActions: { bodySizeLimit: '4mb' } },
+  // A safe set only: a strict Content-Security-Policy would break the map tiles and uploaded photos.
+  async headers() {
+    return [{
+      source: '/:path*',
+      headers: [
+        { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      ],
+    }]
+  },
 }
 
 export default config
