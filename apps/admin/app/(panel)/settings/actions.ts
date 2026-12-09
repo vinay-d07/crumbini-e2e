@@ -34,7 +34,7 @@ export async function saveDelivery(_previous: FormState, data: FormData): Promis
   }), 'Delivery settings saved.')
 }
 
-const ZONES = ['state', 'metro', 'rest'] as const
+const ZONES = ['near', 'mid', 'far', 'remote'] as const
 
 export async function saveIndiaPost(_previous: FormState, data: FormData): Promise<FormState> {
   const bands = (zone: string) => [0, 1, 2].map((i) => ({
@@ -42,7 +42,7 @@ export async function saveIndiaPost(_previous: FormState, data: FormData): Promi
     fee: paise(text(data, `${zone}-${i}-fee`)),
   }))
   return run(() => saveIndiaPostSettings({
-    slabs: { state: bands('state'), metro: bands('metro'), rest: bands('rest') },
+    slabs: { near: bands('near'), mid: bands('mid'), far: bands('far'), remote: bands('remote') },
     extraPer500g: Object.fromEntries(ZONES.map((z) => [z, paise(text(data, `${z}-extra`))])),
     packingFee: paise(text(data, 'packingFee')),
   }), 'India Post rates saved.')

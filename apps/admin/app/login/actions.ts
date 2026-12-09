@@ -14,7 +14,6 @@ export async function signIn(_previous: FormState, data: FormData): Promise<Form
     result = await logIn({
       email: text(data, 'email'),
       password: text(data, 'password'),
-      code: text(data, 'code'),
       address: forwarded || 'local',
     })
   } catch (error) {
@@ -25,7 +24,7 @@ export async function signIn(_previous: FormState, data: FormData): Promise<Form
     return {
       error: result.reason === 'too_many'
         ? 'Too many attempts. Wait 15 minutes, then try again.'
-        : 'Check your email, password and code, then try again. Each code works once.',
+        : 'Check your email and password, then try again.',
     }
   }
   ;(await cookies()).set(SESSION_COOKIE, result.token, {

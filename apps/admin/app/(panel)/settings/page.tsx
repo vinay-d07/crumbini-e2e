@@ -18,7 +18,12 @@ function Num({ name, label, value, hint }: { name: string; label: string; value:
   )
 }
 
-const ZONE_LABELS = { state: 'Within Karnataka', metro: 'Metro cities', rest: 'Rest of India' } as const
+const ZONE_LABELS = {
+  near: 'Up to 200 km',
+  mid: '201 to 1,000 km',
+  far: '1,001 to 2,000 km',
+  remote: 'Beyond 2,000 km',
+} as const
 
 export default async function SettingsPage() {
   await requireAdmin()
@@ -69,11 +74,12 @@ export default async function SettingsPage() {
         <section className="card stack" aria-labelledby="post-title">
           <h2 id="post-title">India Post rates</h2>
           <p className="muted">
-            Each parcel takes the first weight band it fits. Beyond the last band, the extra rate is added for every 500 g.
-            These start as estimates: check them against the post office.
+            The price depends on how far the parcel travels (straight-line km from the shop to the pincode) and its
+            weight. Each parcel takes the first weight band it fits. Beyond the last band, the extra rate is added for
+            every 500 g. These start as estimates: check them against the post office.
           </p>
           <ActionForm className="stack" primary submit="Save India Post rates" action={saveIndiaPost}>
-            {(['state', 'metro', 'rest'] as const).map((zone) => (
+            {(['near', 'mid', 'far', 'remote'] as const).map((zone) => (
               <fieldset className="form-grid" key={zone}>
                 <legend>{ZONE_LABELS[zone]}</legend>
                 {post.slabs[zone].map((band, i) => (
