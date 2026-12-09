@@ -7,8 +7,11 @@ import type { DeliveryQuote, DeliveryMethod, Order, OrderRequest, PartyEnquiryIn
 import { ApiError, adminJson } from '@/lib/api'
 
 async function send<T>(path: string, body: unknown): Promise<T> {
-  const forwarded = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim()
-  return adminJson<T>(path, { body, clientAddress: forwarded || 'local' })
+  const sent = await headers()
+  // Behind Cloudflare, cf-connecting-ip is set by Cloudflare and cannot be forged by a visitor.
+  // x-forwarded-for is the fallback for local runs.
+  const address = sent.get('cf-connecting-ip')?.trim() || sent.get('x-forwarded-for')?.split(',')[0]?.trim()
+  return adminJson<T>(path, { body, clientAddress: address || 'local' })
 }
 
 /** Messages the admin app wrote for customers; anything else stays private. */

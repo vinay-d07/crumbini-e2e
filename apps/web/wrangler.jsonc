@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "crumbini-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "observability": { "enabled": true }
+  // Secrets are never written here. Set them with:
+  //   npx wrangler secret put STOREFRONT_API_KEY
+  //   npx wrangler secret put ADMIN_API_URL
+  //   npx wrangler secret put STOREFRONT_URL
+  // Add the custom domain under Workers & Pages > crumbini-web > Settings > Domains & Routes.
+}

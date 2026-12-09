@@ -1,0 +1,13 @@
+# The admin app only. The storefront deploys separately to Cloudflare.
+FROM node:24-slim
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+
+COPY . .
+# Installs the admin app and the packages it uses (not the storefront or Cloudflare tools).
+RUN npm ci -w @crumbini/admin --include-workspace-root --include=dev
+RUN npm run build -w @crumbini/admin
+
+EXPOSE 3001
+USER node
+CMD ["npm", "run", "start", "-w", "@crumbini/admin"]

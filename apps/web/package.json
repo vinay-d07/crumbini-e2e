@@ -8,6 +8,8 @@
     "dev": "npm run fonts && next dev --port 3000",
     "build": "npm run fonts && next build",
     "start": "next start --port 3000",
+    "cf:preview": "npm run fonts && opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "cf:deploy": "npm run fonts && opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "typecheck": "npm run fonts && next typegen && tsc -p tsconfig.json"
   },
   "dependencies": {
@@ -24,10 +26,12 @@
   },
   "devDependencies": {
     "@crumbini/config": "*",
+    "@opennextjs/cloudflare": "^1.20.20",
     "@types/leaflet": "^1.9.23",
     "@types/node": "^24.19.4",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "wrangler": "^4.172.1"
   }
 }
