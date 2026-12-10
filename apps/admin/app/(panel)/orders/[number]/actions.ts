@@ -2,9 +2,10 @@
 
 import { revalidatePath } from 'next/cache'
 import type { Courier } from '@crumbini/core'
-import { InputError, advanceOrder, getAdminOrder, cancelOrder, noteOrderEvent, setCourier, setTracking, verifyPayment } from '@crumbini/db'
+import { InputError, advanceOrder, getAdminOrder, cancelOrder, setCourier, setTracking, verifyPayment } from '@crumbini/db'
 import { requireAdmin } from '@/lib/auth'
-import { paymentVerifiedEmail, sendMail, statusEmail } from '@/lib/mail'
+import { paymentVerifiedEmail, statusEmail } from '@/lib/mail'
+import { queueEmail, sendAndRecord } from '@/lib/order-mail'
 import { attempt, text } from '@/lib/form'
 import type { FormState } from '@/lib/form-state'
 
@@ -24,8 +25,7 @@ async function emailStatus(number: string, by: string) {
   if (!order) return
   const message = statusEmail(order, `${storefront()}/orders/${order.trackingToken}`)
   if (!message) return
-  const result = await sendMail(order.customer.email, message)
-  await noteOrderEvent(number, result.sent ? `Status emailed to ${order.customer.email}` : `Email not sent: ${result.reason}`, by)
+  await queueEmail({ number, by, label: 'Status update', to: order.customer.email, message })
 }
 
 export async function moveOn(number: string, from: string, target?: string): Promise<FormState> {
@@ -55,26 +55,20 @@ export async function saveTracking(number: string, _previous: FormState, data: F
   return run((by) => setTracking(number, text(data, 'tracking'), by), 'Tracking saved.')
 }
 
-async function emailConfirmation(number: string, by: string, order: Parameters<typeof paymentVerifiedEmail>[0], token: string) {
-  const result = await sendMail(order.customer.email, paymentVerifiedEmail(order, `${storefront()}/orders/${token}`))
-  await noteOrderEvent(number, result.sent ? `Confirmation emailed to ${order.customer.email}` : `Email not sent: ${result.reason}`, by)
-  return result
-}
+const confirmation = (number: string, by: string, order: Parameters<typeof paymentVerifiedEmail>[0], token: string) => ({
+  number, by, label: 'Payment confirmation', to: order.customer.email,
+  message: paymentVerifiedEmail(order, `${storefront()}/orders/${token}`),
+})
 
-/** Marks the payment verified, then emails the customer. The email never blocks the verification. */
+/** Marks the payment verified and queues the customer's email. */
 export async function verify(number: string): Promise<FormState> {
   const admin = await requireAdmin()
-  let message = 'Payment verified.'
   const state = await attempt(async () => {
     const { order, changed } = await verifyPayment(number, admin.email)
-    if (!changed) return
-    const result = await emailConfirmation(number, admin.email, order, order.trackingToken)
-    message = result.sent
-      ? 'Payment verified and the customer was emailed.'
-      : `Payment verified. ${result.reason} Send the WhatsApp message instead.`
-  }, 'Payment verified.')
+    if (changed) await queueEmail(confirmation(number, admin.email, order, order.trackingToken))
+  }, 'Payment verified. The email is being sent: refresh to see the result in History.')
   revalidatePath('/', 'layout')
-  return state.error ? state : { done: message }
+  return state
 }
 
 export async function resendEmail(number: string): Promise<FormState> {
@@ -83,7 +77,8 @@ export async function resendEmail(number: string): Promise<FormState> {
   const state = await attempt(async () => {
     const order = await getAdminOrder(number)
     if (!order || order.paymentStatus !== 'verified') throw new InputError('Verify the payment first.')
-    const result = await emailConfirmation(number, admin.email, order, order.trackingToken)
+    // Waits for the answer (10 seconds at most), because the result is what the owner asked for.
+    const result = await sendAndRecord(confirmation(number, admin.email, order, order.trackingToken))
     if (!result.sent) throw new InputError(result.reason)
   }, message)
   revalidatePath('/', 'layout')

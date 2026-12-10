@@ -1,35 +1,19 @@
 import 'server-only'
-import nodemailer from 'nodemailer'
 import { formatDeliveryDate, formatMoney, formatSlot, storeSettings, type Order, type OrderStatus } from '@crumbini/core'
-import { LOGO_PNG_BASE64 } from './mail-logo'
 
 export type MailResult = { sent: true } | { sent: false; reason: string }
-type Message = { subject: string; text: string; html: string }
+export type Message = { subject: string; text: string; html: string }
 
 const escape = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-
-function transport() {
-  const user = process.env.SMTP_USER?.trim()
-  const pass = process.env.SMTP_PASS?.trim()
-  if (!user || !pass) return null
-  return {
-    from: process.env.MAIL_FROM?.trim() || `Ms. Crumbini <${user}>`,
-    mailer: nodemailer.createTransport({
-      host: process.env.SMTP_HOST?.trim() || 'smtp.gmail.com',
-      port: Number(process.env.SMTP_PORT) || 465,
-      secure: (Number(process.env.SMTP_PORT) || 465) === 465,
-      auth: { user, pass },
-    }),
-  }
-}
 
 // ---------- Layout ----------
 // Email apps ignore stylesheets, so everything is a table with inline styles.
 
 const COLOR = { cocoa: '#623932', red: '#d12914', pink: '#fad9e8', cream: '#fffaf6', page: '#fcf7f3', muted: '#7d645e', line: '#efe3dc' }
 const FONT = "'Helvetica Neue',Helvetica,Arial,sans-serif"
-const LOGO_CID = 'logo@crumbini'
+// A file in the storefront's public folder: Brevo cannot embed images inside the email.
+const logoUrl = () => `${(process.env.STOREFRONT_URL ?? 'http://localhost:3000').replace(/\/$/, '')}/email-logo.png`
 
 type Block = { preheader: string; heading: string; intro: string; body: string; button?: { label: string; url: string } }
 
@@ -45,7 +29,7 @@ function layout({ preheader, heading, intro, body, button }: Block): string {
 <tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:24px;overflow:hidden;font-family:${FONT};color:${COLOR.cocoa}">
 <tr><td align="center" style="background:${COLOR.pink};padding:26px 24px">
-<img src="cid:${LOGO_CID}" width="180" alt="Ms. Crumbini Bakehouse" style="display:block;border:0;width:180px;height:auto"></td></tr>
+<img src="${escape(logoUrl())}" width="180" alt="Ms. Crumbini Bakehouse" style="display:block;border:0;width:180px;height:auto"></td></tr>
 <tr><td style="padding:32px 32px 8px">
 <h1 style="margin:0 0 12px;font-size:26px;line-height:1.2;color:${COLOR.red}">${escape(heading)}</h1>
 <p style="margin:0;font-size:16px;line-height:1.6">${intro}</p></td></tr>
@@ -204,20 +188,30 @@ export function ownerNewOrderEmail(order: Order): Message {
 /** Where owner alerts go: OWNER_EMAIL if set, otherwise the contact email in the store settings. */
 export const ownerAddress = () => process.env.OWNER_EMAIL?.trim() || storeSettings.contact.email
 
+/** Sends through Brevo's HTTPS API, because the host blocks SMTP ports. OWNER_EMAIL must be a verified sender in Brevo. */
 export async function sendMail(to: string, message: Message): Promise<MailResult> {
-  const config = transport()
-  if (!config) return { sent: false, reason: 'Email is not set up yet (SMTP_USER and SMTP_PASS).' }
+  const apiKey = process.env.BREVO_APIKEY?.trim()
+  const sender = process.env.OWNER_EMAIL?.trim()
+  if (!apiKey || !sender) return { sent: false, reason: 'Email is not set up yet (BREVO_APIKEY and OWNER_EMAIL).' }
   try {
-    await config.mailer.sendMail({
-      from: config.from,
-      to,
-      ...message,
-      // Inline attachment: shows in every mail app without a public image URL.
-      attachments: [{ filename: 'logo.png', content: Buffer.from(LOGO_PNG_BASE64, 'base64'), cid: LOGO_CID, contentType: 'image/png' }],
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': apiKey, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({
+        sender: { name: 'Ms. Crumbini', email: sender },
+        to: [{ email: to }],
+        subject: message.subject,
+        htmlContent: message.html,
+        textContent: message.text,
+      }),
+      // A slow mail service must not hold up checkout.
+      signal: AbortSignal.timeout(10_000),
     })
-    return { sent: true }
+    if (response.ok) return { sent: true }
+    console.error('Email failed:', response.status, await response.text())
+    return { sent: false, reason: `Brevo refused the email (error ${response.status}).` }
   } catch (error) {
     console.error('Email failed:', error instanceof Error ? error.message : error)
-    return { sent: false, reason: 'The email could not be sent. Check the SMTP settings.' }
+    return { sent: false, reason: 'Brevo did not answer.' }
   }
 }

@@ -79,6 +79,7 @@ try {
     STOREFRONT_API_KEY: randomBytes(32).toString('hex'),
     ADMIN_API_URL: ADMIN,
     STOREFRONT_URL: SHOP,
+    BREVO_APIKEY: '', // test orders must never send real email
   }
   start('admin', [NEXT, MODE, '--port', '3101'], { cwd: path.join(root, 'apps/admin'), env })
   start('web', [NEXT, MODE, '--port', '3100'], { cwd: path.join(root, 'apps/web'), env })
