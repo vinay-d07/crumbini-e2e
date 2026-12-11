@@ -31,6 +31,18 @@ export function useFormErrors<T extends object>(validate: (values: T) => z.ZodEr
     onChange: (values: T, field: keyof T & string) => {
       if (errors[field] && !messageFor(values, field)) set(field, undefined)
     },
+    /** The same for some fields only, as when moving on from one step of a form. */
+    checkFields: (values: T, form: HTMLFormElement | null, fields: readonly string[]) => {
+      const error = validate(values)
+      const all = error ? fieldErrors(error) : {}
+      const found = Object.fromEntries(Object.entries(all).filter(([field]) => fields.includes(field)))
+      setErrors(found)
+      const first = [...(form?.elements ?? [])].find(
+        (el): el is HTMLInputElement => el instanceof HTMLElement && 'name' in el && String(el.name) in found,
+      )
+      first?.focus()
+      return Object.keys(found).length === 0
+    },
     /** Shows every problem and focuses the first. True when the form is valid. */
     checkAll: (values: T, form: HTMLFormElement | null) => {
       const error = validate(values)

@@ -2,9 +2,10 @@
 
 // A small map where the customer drops a pin on their door. Uses Leaflet with
 // OpenStreetMap tiles: no API key, no billing. Loaded only in the browser.
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Map as LeafletMap, Marker } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { Spinner } from './Loading'
 
 export interface Point {
   lat: number
@@ -24,17 +25,20 @@ export function PinMap({ center, pin, onPin }: {
   const marker = useRef<Marker | null>(null)
   const latest = useRef({ onPin, pin })
   latest.current = { onPin, pin }
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let cancelled = false
+    let resize: ResizeObserver | undefined
     void import('leaflet').then((L) => {
       if (cancelled || !host.current || map.current) return
       const start = latest.current.pin ?? center
       const instance = L.map(host.current, { center: [start.lat, start.lng], zoom: latest.current.pin ? 17 : 12 })
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(instance)
+      })
+      tiles.once('load', () => setLoading(false)).addTo(instance)
       const icon = L.divIcon({ html: PIN_HTML, className: 'pin-icon', iconSize: [34, 44], iconAnchor: [17, 42] })
       const put = (point: Point) => {
         if (marker.current) marker.current.setLatLng([point.lat, point.lng])
@@ -53,11 +57,13 @@ export function PinMap({ center, pin, onPin }: {
       })
       if (latest.current.pin) put(latest.current.pin)
       map.current = instance
-      // Fixes the tiles if the map was laid out while hidden.
-      setTimeout(() => instance.invalidateSize(), 0)
+      // Fixes the tiles when the map was laid out while hidden, as on a later checkout step.
+      resize = new ResizeObserver(() => instance.invalidateSize())
+      resize.observe(host.current)
     })
     return () => {
       cancelled = true
+      resize?.disconnect()
       map.current?.remove()
       map.current = null
       marker.current = null
@@ -87,5 +93,10 @@ export function PinMap({ center, pin, onPin }: {
     })
   }, [pin?.lat, pin?.lng]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <div ref={host} className="pin-map" role="application" aria-label="Map. Tap or drag the pin to your door." />
+  return (
+    <div className="pin-map-wrap">
+      <div ref={host} className="pin-map" role="application" aria-label="Map. Tap or drag the pin to your door." />
+      {loading && <div className="map-loading" role="status"><Spinner /> Loading the map…</div>}
+    </div>
+  )
 }

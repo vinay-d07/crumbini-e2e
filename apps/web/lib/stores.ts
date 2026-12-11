@@ -56,7 +56,13 @@ export interface CheckoutDraft {
   name: string
   phone: string
   email: string
+  /** The parts below joined together. Filled in just before sending. */
   address: string
+  house: string
+  building: string
+  street: string
+  area: string
+  landmark: string
   city: string
   state: string
   pincode: string
@@ -72,7 +78,7 @@ export interface CheckoutDraft {
 }
 
 const emptyDraft: CheckoutDraft = {
-  name: '', phone: '', email: '', address: '', city: '', state: '', pincode: '', date: '', slotId: '', note: '',
+  name: '', phone: '', email: '', address: '', house: '', building: '', street: '', area: '', landmark: '', city: '', state: '', pincode: '', date: '', slotId: '', note: '',
   payment: 'upi', deliveryMethod: 'porter', utr: '', lat: null, lng: null,
 }
 

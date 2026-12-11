@@ -28,6 +28,9 @@ export const ArrowRightIcon = (p: IconProps) => <Icon {...p}><path d="M5 12h14M1
 export const SearchIcon = (p: IconProps) => (
   <Icon {...p}><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></Icon>
 )
+export const ChatIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M4 5h16v11H10l-5 4v-4H4z" /><path d="M8.5 10.5h7" /></Icon>
+)
 export const CheckIcon = (p: IconProps) => <Icon {...p}><path d="m5 12.5 4.5 4.5L19 7.5" /></Icon>
 export const WhatsAppIcon = (p: IconProps) => (
   <Icon {...p}>

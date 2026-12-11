@@ -1,11 +1,12 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { z } from 'zod'
 import {
-  availableDates, areaFor, checkoutSchema, computeTotals, deliveryArea, formatDeliveryDate, formatMoney,
-  formatSlot, longestLeadTime, normalisePhone, pricingFor, unpostableNames, whatsappUrl, type DeliveryArea,
+  INDIAN_STATES, addressShape, fieldErrors, availableDates, areaFor, checkoutSchema, composeAddress, computeTotals, deliveryArea,
+  formatDeliveryDate, formatMoney, formatSlot, longestLeadTime, normalisePhone, pricingFor, unpostableNames, whatsappUrl, type DeliveryArea,
   type DeliveryMethod,
 } from '@crumbini/core'
 import { Art, EmptyState, OrderTotals } from '@crumbini/ui'
@@ -16,10 +17,12 @@ import { useBagStore, useDraftStore, type CheckoutDraft } from '@/lib/stores'
 import { useFormErrors } from '@/lib/use-form-errors'
 import { BagNotices } from './BagNotices'
 import { Field, fieldProps } from './Field'
+import { CheckoutSkeleton, Spinner } from './Loading'
 import { MenuUnavailable } from './MenuUnavailable'
 import { PinMap } from './PinMap'
-import { Skeleton } from './Skeleton'
 import { useBag, useStore } from './StoreProvider'
+
+const addressSchema = z.object(addressShape)
 
 /** Long enough for the overlay to read as a step, not a flicker. */
 const MIN_BAKING_MS = 1200
@@ -31,6 +34,16 @@ const areaOf = (pincode: string, method: DeliveryMethod): DeliveryArea =>
   hasPincode(pincode) ? areaFor(pincode, method) : 'local'
 
 const PROOF_PIXELS = 1600
+
+/** On phones the checkout is shown one step at a time. Matches the CSS breakpoint. */
+const PHONE = '(max-width: 700px)'
+const STEPS = ['Contact', 'Address', 'Delivery', 'Review', 'Payment'] as const
+const STEP_FIELDS = [
+  ['name', 'phone', 'email'],
+  ['pincode', 'house', 'building', 'street', 'area', 'landmark', 'city', 'state'],
+  ['date', 'slotId', 'note'],
+]
+const stepUrl = (step: number) => (step === 1 ? '/checkout' : `/checkout?step=${step}`)
 
 /** Shrinks a screenshot in the browser, so the upload is small and quick. */
 async function shrink(file: File): Promise<string> {
@@ -84,7 +97,10 @@ export function CheckoutForm() {
   // Anything saved earlier that is no longer on offer falls back to the first choice.
   const values: CheckoutDraft = {
     ...draft,
-    state: draft.state || (hasPincode(draft.pincode) && bengaluru && method === 'india_post' ? 'Karnataka' : ''),
+    address: composeAddress(draft),
+    state: INDIAN_STATES.includes(draft.state)
+      ? draft.state
+      : hasPincode(draft.pincode) && bengaluru && method === 'india_post' ? 'Karnataka' : '',
     date: dates.includes(draft.date) ? draft.date : dates[0] ?? '',
     slotId: settings.slots.some((s) => s.id === draft.slotId) ? draft.slotId : settings.slots[0]?.id ?? '',
     payment: 'upi',
@@ -92,8 +108,8 @@ export function CheckoutForm() {
   }
 
   const schemaFor = (v: CheckoutDraft) =>
-    checkoutSchema(settings, new Date(), { area: areaOf(v.pincode, v.deliveryMethod), leadTimeDays })
-  const { errors, onBlur, onChange, checkAll } = useFormErrors<CheckoutDraft>((v) => schemaFor(v).safeParse(v).error)
+    checkoutSchema(settings, new Date(), { area: areaOf(v.pincode, v.deliveryMethod), leadTimeDays }).extend(addressShape)
+  const { errors, onBlur, onChange, checkAll, checkFields } = useFormErrors<CheckoutDraft>((v) => schemaFor(v).safeParse(v).error)
 
   // Fetch today's menu, so the bag is priced against it before anything is paid.
   useEffect(() => {
@@ -114,18 +130,20 @@ export function CheckoutForm() {
     city: values.city.trim(), state: values.state.trim(), lat: pin?.lat ?? null, lng: pin?.lng ?? null,
   })
   const addressComplete =
-    hasPincode(values.pincode) && values.address.trim().length >= 8 && values.city.trim().length >= 2 &&
+    hasPincode(values.pincode) && addressSchema.safeParse(values).success && values.city.trim().length >= 2 &&
     (method !== 'india_post' || values.state.trim().length >= 2) && (method !== 'porter' || pin !== null)
 
   // Finding the address on the map is only a first guess; the customer moves the pin to the door.
-  const [locating, setLocating] = useState(false)
+  const [locating, setLocating] = useState<'search' | 'device' | null>(null)
   const [mapNote, setMapNote] = useState('')
-  const canFind = hasPincode(values.pincode) && values.address.trim().length >= 8
+  // The flat number only confuses the map search, so it is left out.
+  const searchText = [values.street, values.area].map((v) => v.trim()).filter(Boolean).join(', ')
+  const canFind = hasPincode(values.pincode) && values.street.trim().length >= 3 && values.area.trim().length >= 3
   async function findOnMap() {
-    setLocating(true)
+    setLocating('search')
     setMapNote('')
-    const found = await locateAddress(values.address.trim(), values.city.trim(), values.pincode.trim())
-    setLocating(false)
+    const found = await locateAddress(searchText, values.city.trim(), values.pincode.trim())
+    setLocating(null)
     if (!found.ok) {
       setMapNote('We could not find that address. Tap the map to place the pin on your door.')
       return
@@ -141,15 +159,15 @@ export function CheckoutForm() {
       setMapNote('Your browser cannot share your location. Tap the map instead.')
       return
     }
-    setLocating(true)
+    setLocating('device')
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        setLocating(false)
+        setLocating(null)
         update({ lat: position.coords.latitude, lng: position.coords.longitude })
         setMapNote('Check the pin and drag it to your door if it is off.')
       },
       () => {
-        setLocating(false)
+        setLocating(null)
         setMapNote('We could not get your location. Tap the map to place the pin.')
       },
       { enableHighAccuracy: true, timeout: 10_000 },
@@ -186,18 +204,78 @@ export function CheckoutForm() {
   const appliedCoupon = couponNote?.ok ? couponNote.code : ''
   const closed = settings.storeClosed.closed || (quote?.ok === true && quote.closed)
 
+  // The step lives in the address bar, so the phone's own back button works.
+  const requested = Number(useSearchParams().get('step')) || 1
+  const invalid = schemaFor(values).safeParse(values).error
+  const wrong = invalid ? Object.keys(fieldErrors(invalid)) : []
+  const firstWrong = STEP_FIELDS.findIndex((fields) => fields.some((field) => wrong.includes(field)))
+  const quoted = quote?.ok === true && quote.delivery.deliverable && !outdated
+  const refusal = soldOut.length > 0
+    ? `${soldOut.join(', ')} is sold out today`
+    : blocked.length > 0 ? `${blocked.join(', ')} can only be delivered in Bengaluru` : ''
+  // Nobody can skip ahead, not even by reloading or typing the address.
+  const reachable = firstWrong >= 0 ? firstWrong + 1 : quoted && !refusal ? STEPS.length : 3
+  const step = Math.max(1, Math.min(Math.floor(requested), reachable))
+  const pushed = useRef(0)
+  const shownStep = useRef(step)
+  const progress = useRef<HTMLHeadingElement>(null)
+
+  useEffect(() => {
+    if (hydrated && requested !== step) window.history.replaceState(null, '', stepUrl(step))
+  }, [hydrated, requested, step])
+
+  useEffect(() => {
+    if (shownStep.current === step) return
+    shownStep.current = step
+    setFailure('')
+    progress.current?.focus({ preventScroll: true })
+    progress.current?.scrollIntoView({ block: 'start' })
+  }, [step])
+
+  function next() {
+    setFailure('')
+    if (step <= 3 && !checkFields(values, form.current, STEP_FIELDS[step - 1]!)) return
+    if (step === 3) {
+      if (refusal) return setFailure(`${refusal}.`)
+      if (!quoted) {
+        if (!addressComplete) return setFailure('Pin your door on the map first.')
+        return setAsked(addressText)
+      }
+    }
+    pushed.current += 1
+    window.history.pushState(null, '', stepUrl(step + 1))
+  }
+
+  function back() {
+    if (pushed.current > 0) {
+      pushed.current -= 1
+      window.history.back()
+    } else {
+      window.history.replaceState(null, '', stepUrl(step - 1))
+    }
+  }
+
   const set = <K extends keyof CheckoutDraft>(key: K, value: CheckoutDraft[K]) => {
     update({ [key]: value })
     onChange({ ...values, [key]: value }, key)
   }
 
-  const text = (key: 'name' | 'phone' | 'email' | 'address' | 'city' | 'state' | 'pincode' | 'note') => ({
+  type TextKey =
+    'name' | 'phone' | 'email' | 'house' | 'building' | 'street' | 'area' | 'landmark' | 'city' | 'pincode' | 'note'
+  const text = (key: TextKey) => ({
     ...fieldProps(key, errors[key]),
     value: values[key],
     onChange: (e: { target: { value: string } }) => {
-      // A pin set for another pincode would be wrong for this one.
-      if (key === 'pincode' && e.target.value !== values.pincode && values.lat !== null) update({ lat: null, lng: null })
-      set(key, e.target.value)
+      const value = e.target.value
+      if (key === 'pincode' && value !== values.pincode) {
+        // A pin set for another pincode would be wrong for this one.
+        if (values.lat !== null) update({ lat: null, lng: null })
+        if (!values.city && hasPincode(value) && deliveryArea(value) === 'local') {
+          update({ city: 'Bengaluru' })
+          onChange({ ...values, pincode: value, city: 'Bengaluru' }, 'city')
+        }
+      }
+      set(key, value)
     },
     onBlur: () => onBlur(values, key),
   })
@@ -229,12 +307,10 @@ export function CheckoutForm() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     if (busy.current) return
+    if (step < STEPS.length && window.matchMedia(PHONE).matches) return next()
     setFailure('')
     if (!checkAll(values, form.current)) return
-    const refused = soldOut.length > 0
-      ? `${soldOut.join(', ')} is sold out today`
-      : blocked.length > 0 ? `${blocked.join(', ')} can only be delivered in Bengaluru` : ''
-    if (refused) return fail(refused)
+    if (refusal) return fail(refusal)
     if (!ready || quote?.ok !== true) return fail('please calculate the delivery fee first')
     if (!paid || !proofUrl) return fail('please pay with the QR code, tap “I’ve made the payment” and add your screenshot')
     const utr = values.utr.replace(/\s+/g, '')
@@ -277,12 +353,13 @@ export function CheckoutForm() {
     setPlacing(false)
   }
 
-  if (!hydrated) return <Skeleton rows={4} label="Loading checkout" />
+  if (!hydrated) return <CheckoutSkeleton />
 
   const overlayNode = placing && (
     <div className="baking-overlay" role="alertdialog" aria-modal="true" aria-label="Placing your order" tabIndex={-1} ref={overlay}>
       <Art name="whisk" className="empty-art" />
       <p className="baking-text" role="status">Preheating the oven…</p>
+      <Spinner />
     </div>
   )
 
@@ -320,9 +397,17 @@ export function CheckoutForm() {
     <>
       {overlayNode}
       <BagNotices />
-      <form className="split" onSubmit={onSubmit} noValidate ref={form} inert={placing}>
+      <div className="step-progress">
+        <h2 ref={progress} tabIndex={-1}>
+          <small>Step {step} of {STEPS.length}</small> {STEPS[step - 1]}
+        </h2>
+        <div className="step-bar" aria-hidden="true">
+          {STEPS.map((name, i) => <span key={name} className={i < step ? 'is-on' : undefined} />)}
+        </div>
+      </div>
+      <form className="split checkout-form" data-step={step} onSubmit={onSubmit} noValidate ref={form} inert={placing}>
         <div className="checkout-main">
-          <fieldset className="card checkout-block">
+          <fieldset className="card checkout-block" data-panel="1">
             <legend className="checkout-legend"><span>1</span> Who&apos;s it for?</legend>
             <div className="form-grid">
               <Field id="name" label="Full name" error={errors.name} className="span-2">
@@ -337,24 +422,49 @@ export function CheckoutForm() {
             </div>
           </fieldset>
 
-          <fieldset className="card checkout-block">
-            <legend className="checkout-legend"><span>2</span> Where should we bring it?</legend>
+          <fieldset className="card checkout-block" data-panel="2">
+            <legend className="checkout-legend"><span>2</span> Delivery address</legend>
             <div className="form-grid">
-              <Field id="address" label="Address" error={errors.address} className="span-2">
-                <textarea
-                  className="textarea" autoComplete="street-address" required
-                  placeholder="Flat, building, street, landmark" {...text('address')}
-                />
+              <Field id="pincode" label="Pincode" error={errors.pincode}>
+                <input className="input" inputMode="numeric" autoComplete="postal-code" maxLength={6} required {...text('pincode')} />
+              </Field>
+              <Field id="house" label="Flat / house number" error={errors.house}>
+                <input className="input" autoComplete="address-line1" maxLength={30} required {...text('house')} />
+              </Field>
+              <Field id="building" label="Building / apartment (optional)" error={errors.building} className="span-2">
+                <input className="input" autoComplete="off" maxLength={50} {...text('building')} />
+              </Field>
+              <Field id="street" label="Street / road" error={errors.street} className="span-2">
+                <input className="input" autoComplete="address-line2" maxLength={80} required {...text('street')} />
+              </Field>
+              <Field id="area" label="Area / locality" error={errors.area}>
+                <input className="input" autoComplete="address-level3" maxLength={60} required {...text('area')} />
+              </Field>
+              <Field id="landmark" label="Landmark (optional)" error={errors.landmark}>
+                <input className="input" autoComplete="off" maxLength={60} {...text('landmark')} />
               </Field>
               <Field id="city" label="City" error={errors.city}>
                 <input className="input" autoComplete="address-level2" maxLength={60} required {...text('city')} />
               </Field>
-              <Field id="pincode" label="Pincode" error={errors.pincode}>
-                <input className="input" inputMode="numeric" autoComplete="postal-code" maxLength={6} required {...text('pincode')} />
-              </Field>
+              {method === 'india_post' && (
+                <Field id="state" label="State" error={errors.state}>
+                  <select
+                    className="select" autoComplete="address-level1" required {...fieldProps('state', errors.state)}
+                    value={values.state} onChange={(e) => set('state', e.target.value)} onBlur={() => onBlur(values, 'state')}
+                  >
+                    <option value="">Choose a state</option>
+                    {INDIAN_STATES.map((state) => <option key={state}>{state}</option>)}
+                  </select>
+                </Field>
+              )}
+            </div>
+          </fieldset>
 
-              {bengaluru && (
-                <fieldset className="pdp-option span-2">
+          <fieldset className="card checkout-block" data-panel="3">
+            <legend className="checkout-legend"><span>3</span> Delivery options</legend>
+            <div className="checkout-groups">
+              {bengaluru ? (
+                <fieldset className="pdp-option">
                   <legend>How should we deliver?</legend>
                   <div className="slot-grid">
                     <label className="choice">
@@ -367,22 +477,24 @@ export function CheckoutForm() {
                     </label>
                   </div>
                 </fieldset>
-              )}
-
-              {!bengaluru && (
-                <p className="notice span-2">
+              ) : (
+                <p className="notice">
                   Porter and the map are only for Bengaluru (560xxx pincodes). This address goes by India Post.
                 </p>
               )}
 
               {method === 'porter' && (
-                <div className="span-2 stack">
+                <div className="stack">
                   <strong>Pin your door on the map</strong>
                   <div className="actions">
-                    <button type="button" className="btn" disabled={!canFind || locating} onClick={() => void findOnMap()}>
-                      {locating ? 'Looking…' : 'Find my address'}
+                    <button type="button" className="btn btn-sm" disabled={!canFind || locating !== null} onClick={() => void findOnMap()}>
+                      {locating === 'search' && <Spinner />}
+                      Find my address
                     </button>
-                    <button type="button" className="btn" disabled={locating} onClick={useMyLocation}>Use my location</button>
+                    <button type="button" className="btn btn-sm" disabled={locating !== null} onClick={useMyLocation}>
+                      {locating === 'device' && <Spinner />}
+                      Use my location
+                    </button>
                   </div>
                   <PinMap
                     center={settings.shop}
@@ -396,61 +508,61 @@ export function CheckoutForm() {
               )}
 
               {method === 'india_post' && (
-                <>
-                  <Field id="state" label="State" error={errors.state} className="span-2">
-                    <input className="input" autoComplete="address-level1" maxLength={60} required {...text('state')} />
-                  </Field>
-                  <div className="notice span-2" role="status">
-                    <p>We post this order by India Post, so there is no delivery date or slot to pick.</p>
-                    {blocked.length > 0 && (
-                      <p>
-                        <strong>Only available by Porter in Bengaluru:</strong> {blocked.join(', ')}.{' '}
-                        <Link href="/cart" className="text-link">Edit your bag</Link> to continue.
-                      </p>
-                    )}
-                  </div>
-                </>
+                <div className="notice" role="status">
+                  <p>We post this order by India Post, so there is no delivery date or slot to pick.</p>
+                  {blocked.length > 0 && (
+                    <p>
+                      <strong>Only available by Porter in Bengaluru:</strong> {blocked.join(', ')}.{' '}
+                      <Link href="/cart" className="text-link">Edit your bag</Link> to continue.
+                    </p>
+                  )}
+                </div>
               )}
 
               {local && (
-              <>
-              <fieldset className="pdp-option span-2">
-                <legend>Delivery date</legend>
-                <div className="slot-grid">
-                  {dates.map((date) => (
-                    <label className="choice" key={date}>
-                      <input type="radio" name="date" value={date} checked={values.date === date} onChange={() => set('date', date)} />
-                      <span>{formatDeliveryDate(date)}</span>
-                    </label>
-                  ))}
-                </div>
-                {errors.date && <p className="field-error">{errors.date}</p>}
-              </fieldset>
-              <fieldset className="pdp-option span-2">
-                <legend>Delivery slot</legend>
-                <div className="slot-grid">
-                  {settings.slots.map((slot) => (
-                    <label className="choice" key={slot.id}>
-                      <input type="radio" name="slotId" value={slot.id} checked={values.slotId === slot.id} onChange={() => set('slotId', slot.id)} />
-                      <span>{formatSlot(slot)}</span>
-                    </label>
-                  ))}
-                </div>
-                {errors.slotId && <p className="field-error">{errors.slotId}</p>}
-              </fieldset>
-              </>
+                <>
+                  <fieldset className="pdp-option">
+                    <legend>Delivery date</legend>
+                    <div className="slot-grid">
+                      {dates.map((date) => (
+                        <label className="choice" key={date}>
+                          <input type="radio" name="date" value={date} checked={values.date === date} onChange={() => set('date', date)} />
+                          <span>{formatDeliveryDate(date)}</span>
+                        </label>
+                      ))}
+                    </div>
+                    {errors.date && <p className="field-error">{errors.date}</p>}
+                  </fieldset>
+                  <fieldset className="pdp-option">
+                    <legend>Delivery slot</legend>
+                    <div className="slot-grid">
+                      {settings.slots.map((slot) => (
+                        <label className="choice" key={slot.id}>
+                          <input type="radio" name="slotId" value={slot.id} checked={values.slotId === slot.id} onChange={() => set('slotId', slot.id)} />
+                          <span>{formatSlot(slot)}</span>
+                        </label>
+                      ))}
+                    </div>
+                    {errors.slotId && <p className="field-error">{errors.slotId}</p>}
+                  </fieldset>
+                </>
               )}
 
-              <div className="span-2 stack" role="status" aria-live="polite">
+              <Field id="note" label="Note for the baker (optional)" error={errors.note}>
+                <textarea className="textarea" maxLength={200} placeholder="Write “Happy birthday Aditi” on the cake" {...text('note')} />
+              </Field>
+
+              <div className="stack" role="status" aria-live="polite">
                 <button
-                  type="button" className="btn btn-primary btn-block"
+                  type="button" className="btn btn-primary btn-block quote-btn"
                   disabled={!addressComplete || quoting} onClick={() => setAsked(addressText)}
                 >
+                  {quoting && <Spinner />}
                   {quoting ? 'Working out the delivery fee…' : ready ? 'Recalculate delivery fee' : 'Calculate delivery fee'}
                 </button>
                 {!addressComplete && (
                   <p className="field-hint">
-                    Add your full address, city and pincode{method === 'india_post' ? ' and state' : ' and pin your door on the map'} first, then we will work out the delivery fee.
+                    Fill in your address above{method === 'india_post' ? ', including the state,' : ' and pin your door on the map'} and we will work out the delivery fee.
                   </p>
                 )}
                 {addressComplete && outdated && !quoting && (
@@ -462,22 +574,19 @@ export function CheckoutForm() {
                   </p>
                 )}
               </div>
-
-              <Field id="note" label="Note for the baker (optional)" error={errors.note} className="span-2">
-                <textarea className="textarea" maxLength={200} placeholder="Write “Happy birthday Aditi” on the cake" {...text('note')} />
-              </Field>
             </div>
           </fieldset>
 
-          <fieldset className="card checkout-block">
-            <legend className="checkout-legend"><span>3</span> Pay with UPI</legend>
-            <div className="stack" style={{ alignItems: 'center', textAlign: 'center' }}>
+          <fieldset className="card checkout-block" data-panel="5">
+            <legend className="checkout-legend"><span>4</span> Pay with UPI</legend>
+            <div className="pay-qr">
               {/* eslint-disable-next-line @next/next/no-img-element -- a fixed QR code from /public */}
-              <img src="/photos/payment.jpeg" alt="UPI QR code for Ms. Crumbini Bakehouse" width={260} style={{ maxWidth: '100%', height: 'auto', borderRadius: 12 }} />
-              <p>
-                Scan with GPay, PhonePe, Paytm or any UPI app and pay <strong>{payText}</strong>.
-              </p>
-              {!ready && <p className="field-hint">The amount appears once the delivery fee is calculated above.</p>}
+              <img src="/photos/payment.jpeg" alt="UPI QR code for Ms. Crumbini Bakehouse" width={260} />
+              <div className="pay-qr-text">
+                <p>Scan with GPay, PhonePe, Paytm or any UPI app and pay</p>
+                <p className="pay-amount">{payText}</p>
+                {!ready && <p className="field-hint">The amount appears once the delivery fee is calculated.</p>}
+              </div>
             </div>
 
             {!paid ? (
@@ -492,7 +601,8 @@ export function CheckoutForm() {
                     onChange={(e) => void onProof(e.target.files?.[0])}
                   />
                 </Field>
-                <p id="proof-status" className="field-hint span-2" role="status">
+                <p id="proof-status" className="field-hint inline-status span-2" role="status">
+                  {uploading && <Spinner />}
                   {uploading ? 'Uploading your screenshot…' : proofUrl ? `Screenshot added: ${proofName}` : 'Add a screenshot of the payment so we can check it.'}
                 </p>
                 <Field id="utr" label="UTR / reference number (optional)" className="span-2">
@@ -510,7 +620,7 @@ export function CheckoutForm() {
           </fieldset>
         </div>
 
-        <aside className="card summary" aria-labelledby="summary-title">
+        <aside className="card summary" data-panel="4" aria-labelledby="summary-title">
           <h2 id="summary-title" className="summary-title">Order summary</h2>
           <ul className="summary-lines">
             {lines.map((line) => (
@@ -531,11 +641,18 @@ export function CheckoutForm() {
               <input
                 id="coupon" className="input" value={couponInput} maxLength={24} autoComplete="off"
                 onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                onKeyDown={(e) => {
+                  // Enter applies the code; it should not move on or place the order.
+                  if (e.key !== 'Enter') return
+                  e.preventDefault()
+                  setCouponCode(couponInput.trim())
+                }}
               />
               <button
                 type="button" className="btn" disabled={!couponInput.trim()}
                 onClick={() => setCouponCode(couponInput.trim())}
               >
+                {quoting && couponCode && <Spinner />}
                 Apply
               </button>
             </div>
@@ -555,12 +672,26 @@ export function CheckoutForm() {
           </div>
 
           <OrderTotals totals={totals} settings={settings} deliveryText={deliveryText} />
-          <div role="alert">{failure && <p className="form-error">{failure}</p>}</div>
-          <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={placing || quoting || uploading}>
+          <div className="wide-only" role="alert">{failure && <p className="form-error">{failure}</p>}</div>
+          <button type="submit" className="btn btn-primary btn-lg btn-block wide-only" disabled={placing || quoting || uploading}>
+            {(quoting || uploading) && <Spinner />}
             {ready ? `Place order · ${formatMoney(totals.total)}` : 'Place order'}
           </button>
-          <p className="field-hint">We confirm your order after we check your payment.</p>
+          <p className="field-hint wide-only">We confirm your order after we check your payment.</p>
         </aside>
+
+        <div className="step-nav">
+          <div role="alert">{failure && <p className="form-error">{failure}</p>}</div>
+          <div className="step-nav-buttons">
+            {step === 1
+              ? <Link href="/cart" className="btn">Back to bag</Link>
+              : <button type="button" className="btn" onClick={back}>Back</button>}
+            <button type="submit" className="btn btn-primary" disabled={placing || quoting || uploading}>
+              {(quoting || uploading) && <Spinner />}
+              {step === STEPS.length ? 'Place order' : step === 3 && !quoted ? 'Get delivery fee' : 'Continue'}
+            </button>
+          </div>
+        </div>
       </form>
     </>
   )

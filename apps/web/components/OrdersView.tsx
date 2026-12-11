@@ -8,6 +8,7 @@ import { ArrowRightIcon, EmptyState, Shot } from '@crumbini/ui'
 import { lookupOrder, orderSummaries, type OrderSummaries } from '@/lib/actions'
 import { readOrderTokens } from '@/lib/order-history'
 import { Field, fieldProps } from './Field'
+import { Spinner } from './Loading'
 import { Skeleton } from './Skeleton'
 
 export function OrdersView() {
@@ -66,7 +67,10 @@ export function OrdersView() {
             onChange={(e) => { setPhone(e.target.value); setErrors({}) }}
           />
         </Field>
-        <button type="submit" className="btn btn-primary" disabled={finding}>Find my order</button>
+        <button type="submit" className="btn btn-primary" disabled={finding}>
+          {finding && <Spinner />}
+          Find my order
+        </button>
       </form>
       <div role="alert">{errors.form && <p className="form-error">{errors.form}</p>}</div>
 

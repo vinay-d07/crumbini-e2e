@@ -485,12 +485,12 @@
 
 .checkout-main {
   display: grid;
-  gap: 20px;
+  gap: 32px;
 }
 
 .checkout-block {
   display: grid;
-  gap: 18px;
+  gap: 26px;
   min-width: 0;
   margin: 0;
 }
@@ -525,7 +525,7 @@
 .form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  gap: 20px 18px;
 }
 
 .span-2 {

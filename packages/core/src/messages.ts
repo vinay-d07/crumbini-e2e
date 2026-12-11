@@ -2,7 +2,9 @@ import { formatDeliveryDate } from './slots'
 import type { PartyEnquiry } from './validation'
 
 export function whatsappUrl(digits: string, text?: string): string {
-  const base = `https://wa.me/${digits.replace(/\D/g, '')}`
+  const number = digits.replace(/\D/g, '')
+  // wa.me needs the country code; a bare ten-digit number is an Indian mobile.
+  const base = `https://wa.me/${number.length === 10 ? `91${number}` : number}`
   return text ? `${base}?text=${encodeURIComponent(text)}` : base
 }
 

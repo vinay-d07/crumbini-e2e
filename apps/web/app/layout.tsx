@@ -8,6 +8,7 @@ import { Footer } from '@/components/Footer'
 import { Header } from '@/components/Header'
 import { StoreClosedBanner } from '@/components/StoreClosedBanner'
 import { StoreProvider } from '@/components/StoreProvider'
+import { Support } from '@/components/Support'
 import { Toast } from '@/components/Toast'
 import { getMenu, getSettings } from '@/lib/data'
 import type { CatalogItem } from '@/lib/types'
@@ -63,6 +64,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <main id="main" tabIndex={-1}>{children}</main>
           <Footer settings={settings} />
           <BagBar />
+          <Support contact={settings.contact} cities={settings.cities} />
           <BagDrawer />
           <Toast />
         </StoreProvider>

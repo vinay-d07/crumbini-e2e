@@ -1,3 +1,4 @@
+export * from './address'
 export * from './types'
 export * from './money'
 export * from './pricing'
