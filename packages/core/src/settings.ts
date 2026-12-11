@@ -41,9 +41,9 @@ export const storeSettings: StoreSettings = {
   // PLACEHOLDER: not in the specification. Real cut-offs and capacity are still to come.
   preorderWindow: { minDaysAhead: 1, maxDaysAhead: 7 },
   contact: {
-    phone: '7676131865',
-    whatsapp: '7676131865',
-    email: 'vinaydhh@gmail.com',
+    phone: '8197961806',
+    whatsapp: '8197961806',
+    email: 'misscrumbini@gmail.com',
     instagram: 'miss.crumbini',
   },
 }

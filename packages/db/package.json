@@ -10,6 +10,7 @@
     "setup": "tsx scripts/setup.ts",
     "import:catalogue": "tsx scripts/import-catalogue.ts",
     "admin:create": "tsx scripts/create-admin.ts",
+    "orders:clear": "tsx scripts/clear-orders.ts",
     "local": "tsx scripts/local-db.ts"
   },
   "dependencies": {
