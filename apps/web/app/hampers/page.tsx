@@ -3,11 +3,13 @@ import Link from 'next/link'
 import { EmptyState, PageHero } from '@crumbini/ui'
 import { ProductCard } from '@/components/ProductCard'
 import { getProducts } from '@/lib/data'
+import { pageMeta } from '@/lib/site'
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: 'Gift hampers & combos',
-  description: 'Boxes of Ms. Crumbini treats, ready to gift.',
-}
+  description: 'Gift boxes of Ms. Crumbini cupcakes, cookies and brownies, delivered in Bengaluru and posted across India.',
+  path: '/hampers',
+})
 
 export default async function HampersPage() {
   const hampers = (await getProducts()).filter((p) => p.hamper)

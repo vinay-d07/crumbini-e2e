@@ -1,7 +1,13 @@
 import type { Metadata } from 'next'
 import { CheckoutForm } from '@/components/CheckoutForm'
+import { pageMeta } from '@/lib/site'
 
-export const metadata: Metadata = { title: 'Checkout', description: 'Choose your delivery date and slot, then pay.' }
+export const metadata: Metadata = pageMeta({
+  title: 'Checkout',
+  description: 'Choose your delivery date and slot, then pay.',
+  path: '/checkout',
+  index: false,
+})
 
 export default function CheckoutPage() {
   return (

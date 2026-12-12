@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { favouritesFirst } from '@crumbini/core'
 import { Art, Bite, HowItWorks, Shot } from '@crumbini/ui'
@@ -8,6 +9,9 @@ import { Reveal } from '@/components/Reveal'
 import { getProducts, getSettings } from '@/lib/data'
 import { CrumbUnderline, HeroDoodles, PieWhisk } from '@/components/HeroArt'
 import { heroMedia, socialMedia, stripMedia } from '@/lib/data/media'
+
+// Title, description and link preview come from the layout; this only names the main address.
+export const metadata: Metadata = { alternates: { canonical: '/' } }
 
 export default async function HomePage() {
   const [products, settings] = await Promise.all([getProducts(), getSettings()])

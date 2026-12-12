@@ -7,10 +7,17 @@ import { BuyPanel } from '@/components/BuyPanel'
 import { ProductCard } from '@/components/ProductCard'
 import { Reveal } from '@/components/Reveal'
 import { getProduct, getProducts } from '@/lib/data'
+import { JsonLd, breadcrumbJsonLd, pageMeta, productJsonLd, siteUrl } from '@/lib/site'
 
 export async function generateMetadata({ params }: PageProps<'/product/[slug]'>): Promise<Metadata> {
   const product = await getProduct((await params).slug)
-  return product ? { title: product.name, description: product.shortDescription } : { title: 'Not found' }
+  if (!product) return { title: 'Not found', robots: { index: false } }
+  return pageMeta({
+    title: product.name,
+    description: product.shortDescription || product.description.slice(0, 160),
+    path: `/product/${product.slug}`,
+    ...(product.photo ? { image: { url: product.photo, alt: product.name } } : {}),
+  })
 }
 
 export default async function ProductPage({ params, searchParams }: PageProps<'/product/[slug]'>) {
@@ -18,9 +25,15 @@ export default async function ProductPage({ params, searchParams }: PageProps<'/
   const eggless = (await searchParams).egg === 'eggless'
   if (!product) notFound()
   const related = relatedProducts(product, await getProducts(), 6)
+  const url = await siteUrl()
+  const parent = product.hamper ? { name: 'Gift hampers', path: '/hampers' } : { name: 'Menu', path: '/menu' }
 
   return (
     <section className="section pdp">
+      <JsonLd data={productJsonLd(url, product)} />
+      <JsonLd data={breadcrumbJsonLd(url, [
+        { name: 'Home', path: '/' }, parent, { name: product.name, path: `/product/${product.slug}` },
+      ])} />
       <div className="container">
         <Link href="/menu" className="back-link"><ArrowLeftIcon size={18} />Back to menu</Link>
         <div className="pdp-grid">

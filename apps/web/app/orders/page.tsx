@@ -1,7 +1,13 @@
 import type { Metadata } from 'next'
 import { OrdersView } from '@/components/OrdersView'
+import { pageMeta } from '@/lib/site'
 
-export const metadata: Metadata = { title: 'Track your order', description: 'Follow your Ms. Crumbini order from oven to doorstep.' }
+export const metadata: Metadata = pageMeta({
+  title: 'Track your order',
+  description: 'Follow your Ms. Crumbini order from oven to doorstep.',
+  path: '/orders',
+  index: false,
+})
 
 export default function OrdersPage() {
   return (

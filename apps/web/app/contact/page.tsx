@@ -3,11 +3,13 @@ import Link from 'next/link'
 import { whatsappUrl } from '@crumbini/core'
 import { ArrowRightIcon, PageHero, WhatsAppIcon } from '@crumbini/ui'
 import { getSettings } from '@/lib/data'
+import { pageMeta } from '@/lib/site'
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: 'Contact us',
-  description: 'Message Ms. Crumbini on WhatsApp about an order, a custom cake or a party.',
-}
+  description: 'Message Ms. Crumbini on WhatsApp about an order, a custom cake or a party in Bengaluru.',
+  path: '/contact',
+})
 
 const TOPICS = [
   ['Ask about my order', 'Hi Ms. Crumbini! I have a question about my order. My order ID is '],

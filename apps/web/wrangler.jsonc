@@ -12,5 +12,6 @@
   //   npx wrangler secret put STOREFRONT_API_KEY
   //   npx wrangler secret put ADMIN_API_URL
   //   npx wrangler secret put STOREFRONT_URL
+  //   npx wrangler secret put SITE_URL      (https://yourdomain.in, for the sitemap and search engines)
   // Add the custom domain under Workers & Pages > crumbini-web > Settings > Domains & Routes.
 }

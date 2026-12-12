@@ -3,11 +3,13 @@ import { parseProductFilters } from '@crumbini/core'
 import { PageHero } from '@crumbini/ui'
 import { MenuBrowser } from '@/components/MenuBrowser'
 import { getCategories, getProducts } from '@/lib/data'
+import { pageMeta } from '@/lib/site'
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: 'Menu',
-  description: 'Cupcakes, cookies, cakes, pastries, brownies and donuts, baked to order by Ms. Crumbini.',
-}
+  description: 'Cupcakes, cookies, cakes, pastries, brownies and donuts, baked to order in Bengaluru. Egg and eggless options.',
+  path: '/menu',
+})
 
 export default async function MenuPage({ searchParams }: PageProps<'/menu'>) {
   const [categories, products] = await Promise.all([getCategories(), getProducts()])

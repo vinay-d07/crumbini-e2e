@@ -4,11 +4,13 @@ import { CareCard, HowItWorks, PageHero } from '@crumbini/ui'
 import sweetThings from '@crumbini/ui/assets/brand/sweet-things.svg'
 import { Reveal } from '@/components/Reveal'
 import { getSettings } from '@/lib/data'
+import { pageMeta } from '@/lib/site'
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: 'About us',
-  description: 'Meet Ms. Crumbini. She believes every feeling deserves dessert.',
-}
+  description: 'Meet Ms. Crumbini, the Bengaluru home baker who believes every feeling deserves dessert.',
+  path: '/about',
+})
 
 const PROMISES = [
   ['Baked when you order', 'You pre-order for the day you want it, and then we get the butter out.'],

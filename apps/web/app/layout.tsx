@@ -11,6 +11,7 @@ import { StoreProvider } from '@/components/StoreProvider'
 import { Support } from '@/components/Support'
 import { Toast } from '@/components/Toast'
 import { getMenu, getSettings } from '@/lib/data'
+import { DEFAULT_IMAGE, JsonLd, SITE_DESCRIPTION, SITE_NAME, bakeryJsonLd, siteUrl } from '@/lib/site'
 import type { CatalogItem } from '@/lib/types'
 import { matcha } from './fonts.generated'
 import '@crumbini/ui/styles/global.css'
@@ -35,9 +36,25 @@ const fraunces = Fraunces({
   display: 'swap',
 })
 
-export const metadata: Metadata = {
-  title: { default: 'Ms. Crumbini Bakehouse · Life Happens, Eat Crumbs', template: '%s · Ms. Crumbini' },
-  description: 'Ms. Crumbini — a cloud kitchen baking cupcakes, cookies, cakes and croissants. Life happens. Eat crumbs.',
+export async function generateMetadata(): Promise<Metadata> {
+  const url = await siteUrl()
+  const title = 'Ms. Crumbini Bakehouse · Life Happens, Eat Crumbs'
+  return {
+    metadataBase: new URL(url),
+    title: { default: title, template: '%s · Ms. Crumbini' },
+    description: SITE_DESCRIPTION,
+    applicationName: SITE_NAME,
+    keywords: [
+      'bakery Bengaluru', 'cloud kitchen Bengaluru', 'cupcakes Bengaluru', 'cookies delivery Bengaluru',
+      'eggless cakes Bengaluru', 'brownies', 'gift hampers', 'custom cakes', 'Ms. Crumbini',
+    ],
+    openGraph: {
+      type: 'website', siteName: SITE_NAME, locale: 'en_IN', url: '/', title, description: SITE_DESCRIPTION, images: [DEFAULT_IMAGE],
+    },
+    twitter: { card: 'summary_large_image', title, description: SITE_DESCRIPTION, images: [DEFAULT_IMAGE.url] },
+    robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large' } },
+    ...(process.env.GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } } : {}),
+  }
 }
 
 export const viewport: Viewport = { themeColor: '#FCF7F3' }
@@ -53,6 +70,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     }),
     getSettings(),
   ])
+  const url = await siteUrl()
   const catalog: CatalogItem[] = (menu?.products ?? []).map(
     ({ id, slug, name, price, options, art, tone, photo, inStock, postable, leadTimeDays }) =>
       ({ id, slug, name, price, options, art, tone, photo, inStock, postable, leadTimeDays }),
@@ -65,6 +83,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <noscript>
           <style>{'[data-reveal]{opacity:1!important;transform:none!important}'}</style>
         </noscript>
+        <JsonLd data={bakeryJsonLd(url, settings)} />
         <a href="#main" className="skip-link">Skip to main content</a>
         <StoreProvider catalog={catalog} menuAvailable={menu !== null} settings={settings}>
           <StoreClosedBanner />

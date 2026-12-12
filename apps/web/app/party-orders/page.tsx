@@ -4,11 +4,13 @@ import { PageHero } from '@crumbini/ui'
 import { PartyForm } from '@/components/PartyForm'
 import { Reveal } from '@/components/Reveal'
 import { getSettings } from '@/lib/data'
+import { pageMeta } from '@/lib/site'
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: 'Party & corporate orders',
-  description: 'Big boxes and celebration cakes for your people, baked for the date you choose.',
-}
+  description: 'Big boxes and celebration cakes for parties and offices in Bengaluru, baked for the date you choose.',
+  path: '/party-orders',
+})
 
 const CARDS = [
   {
