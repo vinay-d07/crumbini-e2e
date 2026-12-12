@@ -3,10 +3,12 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { EGG_GROUP_ID, egglessExtra, eggTypeOf } from '@crumbini/core'
 import { ART_NAMES, TONES, getProductDoc, listCategories } from '@crumbini/db'
-import { PageHead } from '@/components/Heads'
+import { PageHead, SectionHead } from '@/components/Heads'
 import { ProductForm, type ProductDraft } from '@/components/ProductForm'
 import { requireAdmin } from '@/lib/auth'
-import { saveProduct } from '../actions'
+import { ActionForm } from '@/components/ActionForm'
+import { deleteConfirm } from '@/lib/product-delete'
+import { removeProduct, saveProduct } from '../actions'
 
 export const metadata: Metadata = { title: 'Edit product' }
 
@@ -67,6 +69,19 @@ export default async function EditProductPage({ params }: PageProps<'/products/[
         tones={TONES}
         submit="Save changes"
       />
+      <section className="card stack danger-zone" aria-labelledby="delete-product">
+        <SectionHead
+          id="delete-product" title="Delete this product"
+          info="Deleting removes it for good. Past orders keep their details. If you only want it off the menu for a while, archive it from the products list instead."
+        />
+        <p className="muted">This cannot be undone. A product that is inside a hamper has to be taken out of the hamper first.</p>
+        <ActionForm
+          submit={`Delete ${doc.name}`}
+          danger
+          confirm={deleteConfirm(doc.name)}
+          action={removeProduct.bind(null, doc._id, true)}
+        />
+      </section>
     </>
   )
 }

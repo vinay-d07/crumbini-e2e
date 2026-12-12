@@ -6,7 +6,8 @@ import { EggMark } from '@crumbini/ui'
 import { ActionForm } from '@/components/ActionForm'
 import { PageHead } from '@/components/Heads'
 import { requireAdmin } from '@/lib/auth'
-import { changeArchived, changeStock } from './actions'
+import { deleteConfirm } from '@/lib/product-delete'
+import { changeArchived, changeStock, removeProduct } from './actions'
 
 export const metadata: Metadata = { title: 'Products' }
 
@@ -31,7 +32,7 @@ export default async function ProductsPage({ searchParams }: PageProps<'/product
     <>
       <PageHead
         title="Products"
-        info="Everything on the menu. Mark a product sold out for the day, or archive it to take it off the menu without losing it."
+        info="Everything on the menu. Mark a product sold out for the day, archive it to take it off the menu without losing it, or delete it for good."
       >
         <Link href="/products/new" className="btn btn-primary btn-sm">Add a product</Link>
       </PageHead>
@@ -88,6 +89,12 @@ export default async function ProductsPage({ searchParams }: PageProps<'/product
                     danger: true,
                   }}
                   action={changeArchived.bind(null, p._id, p.name, !p.archived)}
+                />
+                <ActionForm
+                  submit="Delete"
+                  danger
+                  confirm={deleteConfirm(p.name)}
+                  action={removeProduct.bind(null, p._id, false)}
                 />
               </span>
             </li>

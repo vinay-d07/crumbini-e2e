@@ -87,7 +87,7 @@ export function ProductForm({ action, product, categories, arts, tones, submit }
         <Field name="name" label="Name" wide>
           <input {...input('name')} maxLength={80} />
         </Field>
-        <Field name="category" label="Category">
+        <Field name="category" label="Category" hint="The menu section it shows under. Pick another to move it.">
           <select id="category" name="category" className="select" defaultValue={product.category}>
             <option value="">Choose a category</option>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}

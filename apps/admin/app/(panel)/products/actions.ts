@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import {
-  InputError, createProduct, savePhoto, setProductArchived, setProductInStock, setProductPhoto, updateProduct,
+  InputError, createProduct, deleteProduct, savePhoto, setProductArchived, setProductInStock, setProductPhoto, updateProduct,
   type ProductInput,
 } from '@crumbini/db'
 import { requireAdmin } from '@/lib/auth'
@@ -92,4 +92,15 @@ export async function changeArchived(id: string, name: string, archived: boolean
   const state = await attempt(() => setProductArchived(id, archived), archived ? `${name} archived.` : `${name} is back on the menu.`)
   revalidatePath('/', 'layout')
   return state
+}
+
+/** Deletes a product for good. From its edit page, goes back to the list afterwards. */
+export async function removeProduct(id: string, backToList: boolean): Promise<FormState> {
+  await requireAdmin()
+  let name = ''
+  const state = await attempt(async () => { name = await deleteProduct(id) }, 'Deleted.')
+  if (state.error) return state
+  revalidatePath('/', 'layout')
+  if (backToList) redirect(`/products?done=${encodeURIComponent(`${name} deleted.`)}`)
+  return { done: `${name} deleted.` }
 }

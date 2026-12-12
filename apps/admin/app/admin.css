@@ -332,3 +332,7 @@ form.stack > button[type='submit'] { justify-self: start; }
 
 /* The shop's big display heading style must not reach admin section headings. */
 .admin-main h2.section-title { font-family: var(--font-body); font-size: 1.1rem; font-weight: 800; line-height: 1.2; letter-spacing: 0; }
+
+/* Delete section under a product's edit form. */
+.danger-zone { margin-top: 28px; border-color: color-mix(in srgb, var(--red, #d12914) 35%, transparent); }
+.danger-zone .actions, .danger-zone form { justify-self: start; }
