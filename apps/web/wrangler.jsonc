@@ -5,7 +5,9 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
-  "observability": { "enabled": false }
+  "observability": { "enabled": false },
+  // Keep variables set in the Cloudflare dashboard; without this, each deploy deletes them.
+  "keep_vars": true
   // Secrets are never written here. Set them with:
   //   npx wrangler secret put STOREFRONT_API_KEY
   //   npx wrangler secret put ADMIN_API_URL
