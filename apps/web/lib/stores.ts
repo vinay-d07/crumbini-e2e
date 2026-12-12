@@ -58,12 +58,13 @@ export interface CheckoutDraft {
   email: string
   /** The parts below joined together. Filled in just before sending. */
   address: string
+  /** Full address, house or flat number. */
   house: string
-  building: string
+  /** Street, road or area. */
   street: string
-  area: string
   landmark: string
   city: string
+  district: string
   state: string
   pincode: string
   date: string
@@ -78,7 +79,7 @@ export interface CheckoutDraft {
 }
 
 const emptyDraft: CheckoutDraft = {
-  name: '', phone: '', email: '', address: '', house: '', building: '', street: '', area: '', landmark: '', city: '', state: '', pincode: '', date: '', slotId: '', note: '',
+  name: '', phone: '', email: '', address: '', house: '', street: '', landmark: '', city: '', district: '', state: '', pincode: '', date: '', slotId: '', note: '',
   payment: 'upi', deliveryMethod: 'porter', utr: '', lat: null, lng: null,
 }
 
@@ -94,7 +95,19 @@ export const useDraftStore = create<DraftState>()(
       update: (patch) => set((state) => ({ draft: { ...state.draft, ...patch } })),
     }),
     {
-      name: 'crumbini-checkout', version: 1, storage: createJSONStorage(() => localStorage), skipHydration: true,
+      name: 'crumbini-checkout', version: 2, storage: createJSONStorage(() => localStorage), skipHydration: true,
+      // Version 1 split the address into more boxes: fold them into the new ones.
+      migrate: (saved, version) => {
+        const state = (saved ?? {}) as { draft?: Record<string, unknown> }
+        if (version < 2 && state.draft) {
+          const d = state.draft
+          const join = (...parts: unknown[]) => parts.filter((p) => typeof p === 'string' && p.trim()).join(', ')
+          state.draft = { ...d, house: join(d.house, d.building), street: join(d.street, d.area) }
+          delete state.draft.building
+          delete state.draft.area
+        }
+        return state as unknown as DraftState
+      },
       merge: (saved, current) => ({
         ...current,
         draft: { ...current.draft, ...(saved as Partial<DraftState> | undefined)?.draft },

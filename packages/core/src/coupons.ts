@@ -1,6 +1,7 @@
 import { formatMoney } from './money'
 
-export type CouponKind = 'percent' | 'free_delivery'
+/** "flat" takes a fixed amount off, such as ₹100. */
+export type CouponKind = 'percent' | 'flat' | 'free_delivery'
 
 export interface Coupon {
   /** Upper case, no spaces. */
@@ -8,6 +9,8 @@ export interface Coupon {
   kind: CouponKind
   /** Whole percent, for "percent" coupons. */
   percent: number
+  /** Paise taken off, for "flat" coupons. */
+  amount: number
   /** Paise. Caps a percent discount. Zero means no cap. */
   maxDiscount: number
   /** Paise. The subtotal needed to use the coupon. */
@@ -44,13 +47,19 @@ export function applyCoupon(coupon: Coupon, subtotal: number, now: Date): Coupon
   if (coupon.kind === 'free_delivery') {
     return { ok: true, discount: 0, freeDelivery: true, label: 'Free delivery' }
   }
+  if (coupon.kind === 'flat') {
+    // Never more than the treats cost: delivery is still paid.
+    return { ok: true, discount: Math.min(coupon.amount, subtotal), freeDelivery: false, label: `${formatMoney(coupon.amount)} off` }
+  }
   let discount = Math.round((subtotal * coupon.percent) / 100)
   if (coupon.maxDiscount > 0) discount = Math.min(discount, coupon.maxDiscount)
   return { ok: true, discount, freeDelivery: false, label: `${coupon.percent}% off` }
 }
 
 export function describeCoupon(coupon: Coupon): string {
-  const what = coupon.kind === 'free_delivery' ? 'Free delivery' : `${coupon.percent}% off`
+  const what = coupon.kind === 'free_delivery' ? 'Free delivery'
+    : coupon.kind === 'flat' ? `${formatMoney(coupon.amount)} off`
+    : `${coupon.percent}% off`
   const cap = coupon.kind === 'percent' && coupon.maxDiscount > 0 ? `, up to ${formatMoney(coupon.maxDiscount)}` : ''
   const min = coupon.minOrder > 0 ? `, orders over ${formatMoney(coupon.minOrder)}` : ''
   return `${what}${cap}${min}`

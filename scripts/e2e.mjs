@@ -80,6 +80,7 @@ try {
     ADMIN_API_URL: ADMIN,
     STOREFRONT_URL: SHOP,
     BREVO_APIKEY: '', // test orders must never send real email
+    ...(MODE === 'dev' ? { NEXT_DIST_DIR: '.next-e2e' } : {}),
   }
   start('admin', [NEXT, MODE, '--port', '3101'], { cwd: path.join(root, 'apps/admin'), env })
   start('web', [NEXT, MODE, '--port', '3100'], { cwd: path.join(root, 'apps/web'), env })
@@ -91,6 +92,8 @@ try {
     BASE_URL: SHOP,
     ADMIN_URL: ADMIN,
     OWNER: JSON.stringify(database.owner),
+    MONGODB_URI: database.uri,
+    MONGODB_DB: database.db,
   }
   // "node scripts/e2e.mjs path/to/script.mjs" runs one script of your own instead.
   const scripts = process.argv.length > 2

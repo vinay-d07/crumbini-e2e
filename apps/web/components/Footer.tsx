@@ -18,7 +18,7 @@ export function Footer({ settings }: { settings: StoreSettings }) {
             <Link href="/hampers">Gift hampers &amp; combos</Link>
             <Link href="/menu?category=cakes">Celebration cakes</Link>
             <Link href="/menu?category=cookies">Cookie boxes</Link>
-            <Link href="/menu?eggless=1">Eggless picks</Link>
+            <Link href="/menu?egg=eggless">Eggless picks</Link>
             <Link href="/party-orders">Party &amp; corporate</Link>
           </nav>
           <nav className="footer-col" aria-label="Help">

@@ -1,8 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { clampQuantity, defaultSelections, formatMoney, priceSelection, type Product } from '@crumbini/core'
-import { Stepper } from '@crumbini/ui'
+import {
+  EGG_GROUP_ID, EGGLESS_CHOICE, WITH_EGG_CHOICE, clampQuantity, defaultSelections, formatMoney, priceSelection, type Product,
+} from '@crumbini/core'
+import { EggDot, Stepper } from '@crumbini/ui'
 import { useBagStore, useUiStore } from '@/lib/stores'
 import { useStore } from './StoreProvider'
 
@@ -11,8 +13,16 @@ type Buyable = Pick<Product, 'id' | 'name' | 'price' | 'options' | 'inStock'>
 const delta = (paise: number) => `${paise > 0 ? '+' : '−'}${formatMoney(Math.abs(paise))}`
 
 /** Rendered as a fragment so the buy bar can stick within the whole info column. */
-export function BuyPanel({ product }: { product: Buyable }) {
-  const [selections, setSelections] = useState(() => defaultSelections(product))
+export function BuyPanel({ product, eggless = false }: {
+  product: Buyable
+  /** Starts on the eggless choice, as when arriving from the eggless menu. */
+  eggless?: boolean
+}) {
+  const [selections, setSelections] = useState(() => {
+    const start = defaultSelections(product)
+    if (eggless && product.options?.some((g) => g.id === EGG_GROUP_ID)) start[EGG_GROUP_ID] = EGGLESS_CHOICE
+    return start
+  })
   const [quantity, setQuantity] = useState(1)
   const { hydrated, settings } = useStore()
   const closed = settings.storeClosed.closed
@@ -23,7 +33,7 @@ export function BuyPanel({ product }: { product: Buyable }) {
   return (
     <>
       {product.options?.map((group) => (
-        <fieldset className="pdp-option" key={group.id}>
+        <fieldset className={group.id === EGG_GROUP_ID ? 'pdp-option pdp-egg' : 'pdp-option'} key={group.id}>
           <legend>{group.name}</legend>
           <div className="pdp-choices">
             {group.choices.map((choice) => (
@@ -36,6 +46,8 @@ export function BuyPanel({ product }: { product: Buyable }) {
                   onChange={() => setSelections((s) => ({ ...s, [group.id]: choice.id }))}
                 />
                 <span>
+                  {group.id === EGG_GROUP_ID && choice.id === EGGLESS_CHOICE && <EggDot type="eggless" />}
+                  {group.id === EGG_GROUP_ID && choice.id === WITH_EGG_CHOICE && <EggDot type="egg" />}
                   {choice.label}
                   {choice.priceDelta !== 0 && <small>{delta(choice.priceDelta)}</small>}
                 </span>

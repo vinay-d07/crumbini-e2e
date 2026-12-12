@@ -5,6 +5,7 @@ import {
 } from '@crumbini/core'
 import { countUnverified, listAdminOrders, type OrderFilter } from '@crumbini/db'
 import { AutoRefresh } from '@/components/AutoRefresh'
+import { PageHead } from '@/components/Heads'
 import { requireAdmin } from '@/lib/auth'
 import { kitchenStamp } from '@/lib/dates'
 
@@ -26,10 +27,12 @@ export default async function OrdersPage({ searchParams }: PageProps<'/'>) {
   return (
     <>
       <AutoRefresh />
-      <div className="page-head">
-        <h1>Orders</h1>
-        <span className="muted">Refreshes every 30 seconds</span>
-      </div>
+      <PageHead
+        title="Orders"
+        info="Every order, newest first. Start with “Payment not verified”: check the money arrived in your bank app, then open the order to verify it and move it along. This list updates itself every 30 seconds."
+      >
+        
+      </PageHead>
       <nav className="tabs" aria-label="Order status">
         {VIEWS.map((v) => (
           <Link
@@ -41,7 +44,7 @@ export default async function OrdersPage({ searchParams }: PageProps<'/'>) {
         ))}
       </nav>
       {orders.length === 0 ? (
-        <p className="card">{view.empty}</p>
+        <div className="empty"><strong>{view.empty}</strong></div>
       ) : (
         <ul className="rows">
           {orders.map((order) => (
@@ -67,7 +70,11 @@ export default async function OrdersPage({ searchParams }: PageProps<'/'>) {
                 </span>
                 <span>
                   <strong>{formatMoney(order.totals.total)}</strong>
-                  <small>{order.paymentStatus === 'verified' ? 'Payment verified' : 'Not verified'}</small>
+                  <small>
+                    <span className={order.paymentStatus === 'verified' ? 'tag tag-good' : 'tag tag-alert'}>
+                      {order.paymentStatus === 'verified' ? 'Payment verified' : 'Not verified'}
+                    </span>
+                  </small>
                 </span>
               </Link>
             </li>

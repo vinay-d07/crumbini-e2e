@@ -13,7 +13,7 @@ const LINKS = [
   { href: '/enquiries', label: 'Enquiries' },
 ]
 
-export function Nav() {
+export function Nav({ waiting = 0 }: { waiting?: number }) {
   const pathname = usePathname()
   const isCurrent = (href: string) =>
     href === '/' ? pathname === '/' || pathname.startsWith('/orders') : pathname.startsWith(href)
@@ -22,7 +22,12 @@ export function Nav() {
       <ul className="admin-nav">
         {LINKS.map((link) => (
           <li key={link.href}>
-            <Link href={link.href} aria-current={isCurrent(link.href) ? 'page' : undefined}>{link.label}</Link>
+            <Link href={link.href} aria-current={isCurrent(link.href) ? 'page' : undefined}>
+              {link.label}
+              {link.href === '/' && waiting > 0 && (
+                <span className="nav-count" aria-label={`, ${waiting} waiting for payment check`}>{waiting}</span>
+              )}
+            </Link>
           </li>
         ))}
       </ul>

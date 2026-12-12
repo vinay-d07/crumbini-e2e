@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Figtree } from 'next/font/google'
 import type { ReactNode } from 'react'
 import '@crumbini/ui/styles/global.css'
+import '@crumbini/ui/styles/extra.css'
 import './admin.css'
 
 const figtree = Figtree({

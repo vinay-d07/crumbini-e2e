@@ -15,6 +15,9 @@ export type Courier = 'porter' | 'india_post'
 /** What can carry a product. */
 export type Vehicle = 'bike' | 'car'
 
+/** Made with egg, made without, or either way, chosen by the customer. */
+export type EggType = 'egg' | 'eggless' | 'both'
+
 export interface Category {
   id: CategoryId
   name: string
@@ -50,7 +53,10 @@ export interface Product {
   weight: string
   isBestseller?: boolean
   isNew?: boolean
+  /** Set when the product is only made eggless. Kept for older records; see eggType. */
   isEggless?: boolean
+  /** Missing on older records: read it with eggTypeOf(). */
+  eggType?: EggType
   inStock: boolean
   /** May be sent by India Post to addresses outside Bengaluru. */
   postable: boolean
@@ -197,8 +203,8 @@ export interface Order {
   status: OrderStatus
   area: DeliveryArea
   customer: { name: string; phone: string; email: string }
-  /** "state" is empty for Bengaluru addresses. */
-  address: { line: string; city: string; state: string; pincode: string }
+  /** District and country are missing on orders placed before they were asked. */
+  address: { line: string; city: string; district?: string; state: string; pincode: string; country?: string }
   /** Null for posted orders, which have no delivery date or time. */
   slot: { date: string; slotId: string; start: string; end: string } | null
   note: string

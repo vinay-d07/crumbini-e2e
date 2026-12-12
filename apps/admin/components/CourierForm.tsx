@@ -19,7 +19,7 @@ export function CourierForm({ action, order }: {
   const changed = chosen !== order.delivery.courier
 
   return (
-    <form method="post" onSubmit={onSubmit} className="stack" noValidate>
+    <form method="post" onSubmit={(e) => void onSubmit(e)} className="stack" noValidate>
       <fieldset className="choices">
         <legend className="sr-only">Delivery option</legend>
         {ALL.map((courier) => {
@@ -54,9 +54,7 @@ export function CourierForm({ action, order }: {
           )}
         </div>
       )}
-      <div role="status">
-        {state.error ? <p className="field-error">{state.error}</p> : state.done && <p>{state.done}</p>}
-      </div>
+      {state.error && <p className="field-error">{state.error}</p>}
       <button type="submit" className="btn btn-sm btn-primary" disabled={busy || !chosen || !changed}>
         Save delivery option
       </button>

@@ -1,6 +1,10 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
+import { EGG_LABELS, type EggType } from '@crumbini/core'
+import { EggDot } from '@crumbini/ui'
+import { Field, FieldErrorsContext } from './Field'
+import { Legend } from './Heads'
 import { useAction, type Action } from './useAction'
 
 export interface ChoiceDraft {
@@ -31,7 +35,9 @@ export interface ProductDraft {
   weightGrams: string
   isBestseller: boolean
   isNew: boolean
-  isEggless: boolean
+  eggType: EggType
+  /** Rupees added for the eggless version, as typed. Only used when eggType is "both". */
+  egglessExtra: string
   inStock: boolean
   postable: boolean
   vehicle: 'bike' | 'car'
@@ -45,24 +51,6 @@ export interface ProductDraft {
 
 const newKey = () => Math.random().toString(36).slice(2, 10)
 
-function Field({ name, label, error, hint, wide, children }: {
-  name: string
-  label: string
-  error?: string
-  hint?: string
-  wide?: boolean
-  children: ReactNode
-}) {
-  return (
-    <div className={['field', error && 'has-error', wide && 'wide'].filter(Boolean).join(' ')}>
-      <label htmlFor={name}>{label}</label>
-      {children}
-      {hint && <span className="field-hint">{hint}</span>}
-      {error && <span className="field-error">{error}</span>}
-    </div>
-  )
-}
-
 export function ProductForm({ action, product, categories, arts, tones, submit }: {
   action: Action
   product: ProductDraft
@@ -71,9 +59,10 @@ export function ProductForm({ action, product, categories, arts, tones, submit }
   tones: readonly string[]
   submit: string
 }) {
-  const { state, busy, onSubmit } = useAction(action)
+  const { busy, pending, onSubmit, fieldErrors } = useAction(action)
   const [options, setOptions] = useState(product.options)
-  const errors = state.fields ?? {}
+  const [eggType, setEggType] = useState<EggType>(product.eggType)
+  const errors = fieldErrors.errors
 
   const changeGroup = (key: string, change: (group: OptionDraft) => OptionDraft) =>
     setOptions((all) => all.map((g) => (g.key === key ? change(g) : g)))
@@ -83,7 +72,7 @@ export function ProductForm({ action, product, categories, arts, tones, submit }
     'aria-invalid': errors[name] ? true : undefined,
   })
 
-  const check = (name: 'isBestseller' | 'isNew' | 'isEggless' | 'inStock' | 'postable', label: string) => (
+  const check = (name: 'isBestseller' | 'isNew' | 'inStock' | 'postable', label: string) => (
     <label className="check">
       <input type="checkbox" name={name} defaultChecked={product[name]} />
       {label}
@@ -91,43 +80,76 @@ export function ProductForm({ action, product, categories, arts, tones, submit }
   )
 
   return (
-    <form method="post" onSubmit={onSubmit} className="stack" noValidate>
+    <FieldErrorsContext.Provider value={fieldErrors}>
+    <form method="post" onSubmit={(e) => void onSubmit(e)} className="stack" noValidate aria-busy={pending}>
       <fieldset className="card form-grid">
-        <legend>The product</legend>
-        <Field name="name" label="Name" error={errors.name} wide>
+        <Legend title="The product" info="The name, price and words customers see on the menu and the product page. The price is for the first choice of every group below." />
+        <Field name="name" label="Name" wide>
           <input {...input('name')} maxLength={80} />
         </Field>
-        <Field name="category" label="Category" error={errors.category}>
+        <Field name="category" label="Category">
           <select id="category" name="category" className="select" defaultValue={product.category}>
             <option value="">Choose a category</option>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </Field>
-        <Field name="price" label="Price (₹)" error={errors.price}>
+        <Field name="price" label="Price (₹)">
           <input {...input('price')} inputMode="decimal" />
         </Field>
-        <Field name="shortDescription" label="Short description" error={errors.shortDescription} wide>
+        <Field name="shortDescription" label="Short description" wide>
           <input {...input('shortDescription')} maxLength={160} />
         </Field>
-        <Field name="description" label="Description" error={errors.description} wide>
+        <Field name="description" label="Description" wide>
           <textarea id="description" name="description" className="textarea" maxLength={2000} defaultValue={product.description} />
         </Field>
-        <Field name="weight" label="Weight or pack size" error={errors.weight}>
+        <Field name="weight" label="Weight or pack size">
           <input {...input('weight')} maxLength={40} />
         </Field>
-        <Field name="weightGrams" label="Weight for posting (grams)" error={errors.weightGrams} hint="Used for the India Post fee.">
+        <Field name="weightGrams" label="Weight for posting (grams)" hint="Used for the India Post fee.">
           <input {...input('weightGrams')} inputMode="numeric" />
         </Field>
-        <Field name="allergens" label="Allergens" error={errors.allergens} hint="Separate with commas.">
+        <Field name="allergens" label="Allergens" hint="Separate with commas.">
           <input {...input('allergens')} />
         </Field>
-        <Field name="tags" label="Search words (optional)" error={errors.tags} hint="Separate with commas." wide>
+        <Field name="tags" label="Search words (optional)" hint="Separate with commas." wide>
           <input {...input('tags')} />
         </Field>
       </fieldset>
 
       <fieldset className="card stack">
-        <legend>Choices, such as size or box</legend>
+        <Legend
+          title="Egg or eggless"
+          info="Tell customers how this is made. Pick “Both” if you can bake it either way: the product page then lets the customer choose, and you can charge extra for eggless."
+        />
+        <input type="hidden" name="eggType" value={eggType} />
+        <div className="seg" role="radiogroup" aria-label="Egg or eggless">
+          {(['egg', 'eggless', 'both'] as const).map((type) => (
+            <label key={type}>
+              <input type="radio" name="eggTypeChoice" value={type} checked={eggType === type} onChange={() => setEggType(type)} />
+              <span>
+                {type === 'both' ? <><EggDot type="egg" /><EggDot type="eggless" /></> : <EggDot type={type} />}
+                {type === 'both' ? 'Both: customer chooses' : type === 'egg' ? 'With egg only' : 'Eggless only'}
+              </span>
+            </label>
+          ))}
+        </div>
+        {eggType === 'both' && (
+          <div className="form-grid">
+            <Field
+              name="egglessExtra" label="Extra for eggless (₹)"
+              hint={`Added to the price when the customer picks Eggless. 0 means the same price. Shown as “${EGG_LABELS.both}”.`}
+            >
+              <input id="egglessExtra" name="egglessExtra" className="input" inputMode="decimal" defaultValue={product.egglessExtra} />
+            </Field>
+          </div>
+        )}
+      </fieldset>
+
+      <fieldset className="card stack">
+        <Legend
+          title="Other choices, such as size or box"
+          info="Each group is one question for the customer, such as Size: Half kg or One kg. The first choice is picked by default; the extra price is added to the product price."
+        />
         {errors.options && <p className="field-error">{errors.options}</p>}
         <input
           type="hidden" name="options"
@@ -206,31 +228,33 @@ export function ProductForm({ action, product, categories, arts, tones, submit }
       </fieldset>
 
       <fieldset className="card form-grid">
-        <legend>Delivery and availability</legend>
+        <Legend
+          title="Delivery and availability"
+          info="Sold out products stay on the menu but cannot be ordered. Postable products can go anywhere in India by India Post; the rest are Bengaluru only. Lead time pushes the earliest delivery date later."
+        />
         <div className="wide checks">
           {check('inStock', 'In stock')}
           {check('postable', 'Can be posted by India Post (outside Bengaluru)')}
           {check('isBestseller', 'Fan fave')}
           {check('isNew', 'New')}
-          {check('isEggless', 'Eggless')}
         </div>
-        <Field name="vehicle" label="Vehicle needed" error={errors.vehicle}>
+        <Field name="vehicle" label="Vehicle needed">
           <select id="vehicle" name="vehicle" className="select" defaultValue={product.vehicle}>
             <option value="bike">Bike safe</option>
             <option value="car">Car needed</option>
           </select>
         </Field>
-        <Field name="leadTimeDays" label="Lead time (days)" error={errors.leadTimeDays} hint="0 uses the usual dates.">
+        <Field name="leadTimeDays" label="Lead time (days)" hint="0 uses the usual dates.">
           <input {...input('leadTimeDays')} inputMode="numeric" />
         </Field>
-        <Field name="sortOrder" label="Menu order" error={errors.sortOrder} hint="Lower numbers come first.">
+        <Field name="sortOrder" label="Menu order" hint="Lower numbers come first.">
           <input {...input('sortOrder')} inputMode="numeric" />
         </Field>
       </fieldset>
 
       <fieldset className="card form-grid">
-        <legend>Picture</legend>
-        <Field name="photo" label="Photo (JPEG, PNG or WebP, up to 5 MB)" error={errors.photo} wide>
+        <Legend title="Picture" info="A square photo looks best. Without a photo, the menu shows the mascot on the background colour you pick." />
+        <Field name="photo" label="Photo (JPEG, PNG or WebP, up to 5 MB)" wide>
           <input id="photo" name="photo" type="file" className="input" accept="image/jpeg,image/png,image/webp" />
         </Field>
         {product.photo && (
@@ -240,20 +264,23 @@ export function ProductForm({ action, product, categories, arts, tones, submit }
             <label className="check"><input type="checkbox" name="removePhoto" />Remove this photo</label>
           </div>
         )}
-        <Field name="art" label="Mascot shown without a photo" error={errors.art}>
+        <Field name="art" label="Mascot shown without a photo">
           <select id="art" name="art" className="select" defaultValue={product.art}>
             {arts.map((art) => <option key={art}>{art}</option>)}
           </select>
         </Field>
-        <Field name="tone" label="Background" error={errors.tone}>
+        <Field name="tone" label="Background">
           <select id="tone" name="tone" className="select" defaultValue={product.tone}>
             {tones.map((tone) => <option key={tone}>{tone}</option>)}
           </select>
         </Field>
       </fieldset>
 
-      <div role="alert">{state.error && <p className="form-error">{state.error}</p>}</div>
-      <button type="submit" className="btn btn-primary self-start" disabled={busy}>{submit}</button>
+      <button type="submit" className="btn btn-primary self-start" disabled={busy}>
+        {pending && <span className="spinner" aria-hidden="true" />}
+        {submit}
+      </button>
     </form>
+    </FieldErrorsContext.Provider>
   )
 }

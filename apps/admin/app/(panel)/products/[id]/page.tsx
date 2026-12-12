@@ -1,7 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { EGG_GROUP_ID, egglessExtra, eggTypeOf } from '@crumbini/core'
 import { ART_NAMES, TONES, getProductDoc, listCategories } from '@crumbini/db'
+import { PageHead } from '@/components/Heads'
 import { ProductForm, type ProductDraft } from '@/components/ProductForm'
 import { requireAdmin } from '@/lib/auth'
 import { saveProduct } from '../actions'
@@ -27,7 +29,8 @@ export default async function EditProductPage({ params }: PageProps<'/products/[
     weightGrams: String(doc.weightGrams ?? 500),
     isBestseller: doc.isBestseller ?? false,
     isNew: doc.isNew ?? false,
-    isEggless: doc.isEggless ?? false,
+    eggType: eggTypeOf(doc),
+    egglessExtra: rupees(egglessExtra(doc) ?? 0),
     inStock: doc.inStock,
     postable: doc.postable,
     vehicle: doc.vehicle,
@@ -36,7 +39,8 @@ export default async function EditProductPage({ params }: PageProps<'/products/[
     art: doc.art,
     tone: doc.tone,
     photo: doc.photoId ? `/photos/${doc.photoId}` : '',
-    options: doc.options.map((group) => ({
+    // The egg choice group is edited above, through the egg setting.
+    options: doc.options.filter((group) => group.id !== EGG_GROUP_ID).map((group) => ({
       key: group.id,
       id: group.id,
       name: group.name,
@@ -48,11 +52,10 @@ export default async function EditProductPage({ params }: PageProps<'/products/[
 
   return (
     <>
-      <p><Link href="/products" className="text-link">Back to products</Link></p>
-      <div className="page-head">
-        <h1>Edit {doc.name}</h1>
+      <Link href="/products" className="back">← Back to products</Link>
+      <PageHead title={`Edit ${doc.name}`} info="Changes show on the shop as soon as you save. Bags that already hold this product keep working.">
         {doc.archived && <span className="tag tag-alert">Archived</span>}
-      </div>
+      </PageHead>
       <ProductForm
         key={doc.updatedAt.toISOString()}
         action={saveProduct.bind(null, doc._id)}

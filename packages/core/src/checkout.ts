@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { COUNTRY } from './address'
 import { areaFor, type DeliveryQuote } from './delivery'
 import { MAX_QUANTITY, computeTotals, priceSelection } from './pricing'
 import type { DeliveryArea, Order, OrderLine, Product, StoreSettings } from './types'
@@ -8,7 +9,7 @@ import { checkoutSchema, fieldErrors } from './validation'
 export const orderRequestSchema = z.object({
   details: z.object({
     name: z.string(), phone: z.string(), email: z.string(), address: z.string(), city: z.string(),
-    state: z.string(), pincode: z.string(), date: z.string(), slotId: z.string(), note: z.string(),
+    district: z.string().default(''), state: z.string(), pincode: z.string(), date: z.string(), slotId: z.string(), note: z.string(),
     payment: z.string(),
     /** Porter inside Bengaluru, or India Post anywhere. */
     deliveryMethod: z.enum(['porter', 'india_post']),
@@ -147,7 +148,10 @@ export function buildOrder(
     draft: {
       area,
       customer: { name: details.name, phone: details.phone, email: details.email },
-      address: { line: details.address, city: details.city, state: details.state, pincode: details.pincode },
+      address: {
+        line: details.address, city: details.city, district: details.district, state: details.state,
+        pincode: details.pincode, country: COUNTRY,
+      },
       slot: area === 'local' && slot
         ? { date: details.date, slotId: slot.id, start: slot.start, end: slot.end }
         : null,

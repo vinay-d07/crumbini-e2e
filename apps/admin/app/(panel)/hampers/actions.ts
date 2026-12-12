@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import {
-  InputError, createHamper, listProducts, savePhoto, setHamperArchived, setHamperInStock, setHamperPhoto, updateHamper,
+  InputError, createHamper, savePhoto, setHamperArchived, setHamperInStock, setHamperPhoto, updateHamper,
   type HamperInput,
 } from '@crumbini/db'
 import { requireAdmin } from '@/lib/auth'
@@ -11,23 +11,34 @@ import { attempt, paise, text, wholeNumber } from '@/lib/form'
 import type { FormState } from '@/lib/form-state'
 import { preparePhoto } from '@/lib/photo'
 
-async function readForm(data: FormData): Promise<HamperInput> {
-  const items = (await listProducts()).flatMap((p) => {
-    const raw = text(data, `qty-${p._id}`).trim()
-    if (raw === '' || raw === '0') return []
-    const quantity = /^\d{1,2}$/.test(raw) ? Number(raw) : NaN
-    if (Number.isNaN(quantity)) throw new InputError(`Use a whole number for ${p.name}.`, { items: `Use a whole number for ${p.name}.` })
-    return [{ productId: p._id, quantity }]
+function readItems(raw: string): HamperInput['items'] {
+  let list: { productId?: unknown; quantity?: unknown }[]
+  try {
+    list = JSON.parse(raw) as typeof list
+    if (!Array.isArray(list)) throw new Error('not a list')
+  } catch {
+    throw new InputError('The products could not be read. Reload the page and try again.')
+  }
+  return list.map((item) => {
+    const quantity = String(item.quantity ?? '').trim()
+    if (!/^\d{1,2}$/.test(quantity) || quantity === '0' || quantity === '00') {
+      const message = 'Use a whole number of at least 1 for every product.'
+      throw new InputError(message, { items: message })
+    }
+    return { productId: String(item.productId ?? ''), quantity: Number(quantity) }
   })
+}
+
+function readForm(data: FormData): HamperInput {
   const price = text(data, 'price').trim()
-  const discount = text(data, 'discountPercent').trim()
+  if (!price) throw new InputError('Set the hamper price.', { price: 'Set the price customers pay for the hamper.' })
   return {
     name: text(data, 'name'),
     shortDescription: text(data, 'shortDescription'),
     description: text(data, 'description'),
-    items,
-    price: price === '' ? null : paise(price),
-    discountPercent: discount === '' ? 0 : wholeNumber(data, 'discountPercent'),
+    items: readItems(text(data, 'items')),
+    price: paise(price),
+    discountPercent: 0,
     inStock: data.has('inStock'),
     sortOrder: wholeNumber(data, 'sortOrder'),
     art: text(data, 'art') as HamperInput['art'],
@@ -38,7 +49,7 @@ async function readForm(data: FormData): Promise<HamperInput> {
 export async function saveHamper(id: string | null, _previous: FormState, data: FormData): Promise<FormState> {
   await requireAdmin()
   const state = await attempt(async () => {
-    const input = await readForm(data)
+    const input = readForm(data)
     const file = data.get('photo')
     const photo = file instanceof File && file.size > 0 ? await preparePhoto(file) : null
     const hamperId = id ?? (await createHamper(input))
@@ -48,20 +59,21 @@ export async function saveHamper(id: string | null, _previous: FormState, data: 
   }, 'Saved.')
   if (state.error) return state
   revalidatePath('/', 'layout')
-  redirect('/hampers')
+  const name = text(data, 'name').trim()
+  redirect(`/hampers?done=${encodeURIComponent(id ? `${name} saved.` : `${name} added to the menu.`)}`)
 }
 
-async function run(work: () => Promise<void>): Promise<FormState> {
+async function run(work: () => Promise<void>, done: string): Promise<FormState> {
   await requireAdmin()
-  const state = await attempt(work, '')
+  const state = await attempt(work, done)
   revalidatePath('/', 'layout')
   return state
 }
 
-export async function changeHamperStock(id: string, inStock: boolean): Promise<FormState> {
-  return run(() => setHamperInStock(id, inStock))
+export async function changeHamperStock(id: string, name: string, inStock: boolean): Promise<FormState> {
+  return run(() => setHamperInStock(id, inStock), inStock ? `${name} is back in stock.` : `${name} is marked sold out.`)
 }
 
-export async function changeHamperArchived(id: string, archived: boolean): Promise<FormState> {
-  return run(() => setHamperArchived(id, archived))
+export async function changeHamperArchived(id: string, name: string, archived: boolean): Promise<FormState> {
+  return run(() => setHamperArchived(id, archived), archived ? `${name} archived.` : `${name} is back on the menu.`)
 }

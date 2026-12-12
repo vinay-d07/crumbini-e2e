@@ -2,7 +2,9 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { formatMoney } from '@crumbini/core'
 import { listCategories, listProducts, type ProductDoc } from '@crumbini/db'
+import { EggMark } from '@crumbini/ui'
 import { ActionForm } from '@/components/ActionForm'
+import { PageHead } from '@/components/Heads'
 import { requireAdmin } from '@/lib/auth'
 import { changeArchived, changeStock } from './actions'
 
@@ -17,6 +19,7 @@ export default async function ProductsPage({ searchParams }: PageProps<'/product
     return category ? `${category.name}${category.archived ? ' (archived)' : ''}` : id
   }
   const shown = products.filter((p) => p.archived === showArchived)
+  const archivedCount = products.filter((p) => p.archived).length
 
   const flags = (p: ProductDoc) => [
     p.inStock ? null : 'Sold out',
@@ -26,18 +29,25 @@ export default async function ProductsPage({ searchParams }: PageProps<'/product
 
   return (
     <>
-      <div className="page-head">
-        <h1>Products</h1>
+      <PageHead
+        title="Products"
+        info="Everything on the menu. Mark a product sold out for the day, or archive it to take it off the menu without losing it."
+      >
         <Link href="/products/new" className="btn btn-primary btn-sm">Add a product</Link>
-      </div>
+      </PageHead>
       <nav className="tabs" aria-label="Product status">
-        <Link href="/products" className="chip" aria-current={showArchived ? undefined : 'page'}>On the menu</Link>
+        <Link href="/products" className="chip" aria-current={showArchived ? undefined : 'page'}>
+          On the menu ({products.length - archivedCount})
+        </Link>
         <Link href="/products?view=archived" className="chip" aria-current={showArchived ? 'page' : undefined}>
-          Archived
+          Archived ({archivedCount})
         </Link>
       </nav>
       {shown.length === 0 ? (
-        <p className="card">{showArchived ? 'Nothing is archived.' : 'No products yet. Add your first one.'}</p>
+        <div className="empty">
+          <strong>{showArchived ? 'Nothing is archived.' : 'No products yet.'}</strong>
+          {!showArchived && <Link href="/products/new" className="btn btn-primary btn-sm">Add your first product</Link>}
+        </div>
       ) : (
         <ul className="rows">
           {shown.map((p) => (
@@ -50,6 +60,7 @@ export default async function ProductsPage({ searchParams }: PageProps<'/product
                 <span>
                   <strong>{p.name}</strong>
                   <small>{categoryName(p.category)}</small>
+                  <EggMark product={p} />
                 </span>
               </span>
               <span>{formatMoney(p.price)}</span>
@@ -64,13 +75,19 @@ export default async function ProductsPage({ searchParams }: PageProps<'/product
                   <ActionForm
                     key={`stock-${p.inStock}`}
                     submit={p.inStock ? 'Mark sold out' : 'Mark in stock'}
-                    action={changeStock.bind(null, p._id, !p.inStock)}
+                    action={changeStock.bind(null, p._id, p.name, !p.inStock)}
                   />
                 )}
                 <ActionForm
                   submit={p.archived ? 'Restore' : 'Archive'}
-                  confirm={p.archived ? undefined : `Archive ${p.name}? It leaves the menu. You can restore it later.`}
-                  action={changeArchived.bind(null, p._id, !p.archived)}
+                  danger={!p.archived}
+                  confirm={p.archived ? undefined : {
+                    title: `Archive ${p.name}?`,
+                    body: 'It leaves the menu straight away. Past orders are not affected, and you can restore it later from the Archived tab.',
+                    confirm: 'Archive it',
+                    danger: true,
+                  }}
+                  action={changeArchived.bind(null, p._id, p.name, !p.archived)}
                 />
               </span>
             </li>

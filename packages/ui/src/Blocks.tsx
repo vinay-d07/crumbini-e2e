@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { ArtName, Product } from '@crumbini/core'
+import { EGG_LABELS, eggTypeOf, type ArtName, type EggType, type Product } from '@crumbini/core'
 import { Art } from './Art'
 import { Scallop } from './Edge'
 
@@ -45,13 +45,30 @@ export function EmptyState({ art, title, text, children, heading: Heading = 'h2'
   )
 }
 
-export function Badges({ product }: { product: Pick<Product, 'isBestseller' | 'isNew' | 'isEggless'> }) {
+export function Badges({ product }: { product: Pick<Product, 'isBestseller' | 'isNew'> }) {
   return (
     <>
       {product.isBestseller && <span className="badge badge-cherry">Fan fave</span>}
       {product.isNew && <span className="badge">New</span>}
-      {product.isEggless && <span className="badge">Eggless</span>}
     </>
+  )
+}
+
+/** The square-and-dot food mark: green for eggless, amber for egg. Products made either way show both. */
+export function EggDot({ type }: { type: Exclude<EggType, 'both'> }) {
+  return <i className={`egg-dot egg-dot-${type}`} aria-hidden="true" />
+}
+
+export function EggMark({ product, className }: {
+  product: Pick<Product, 'eggType' | 'isEggless' | 'options'>
+  className?: string
+}) {
+  const type = eggTypeOf(product)
+  return (
+    <span className={['egg-mark', `egg-mark-${type}`, className].filter(Boolean).join(' ')}>
+      {type === 'both' ? <><EggDot type="egg" /><EggDot type="eggless" /></> : <EggDot type={type} />}
+      {EGG_LABELS[type]}
+    </span>
   )
 }
 

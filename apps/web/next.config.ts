@@ -14,6 +14,8 @@ try {
 const config: NextConfig = {
   transpilePackages: ['@crumbini/core', '@crumbini/ui'],
   turbopack: { root },
+  // The e2e runner builds into its own folder so it can run beside a normal dev server.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   poweredByHeader: false,
   // Pages render per request. Sending titles with the page, not after it, means a
   // refresh never leaves the tab briefly untitled (checkout refreshes to reprice).

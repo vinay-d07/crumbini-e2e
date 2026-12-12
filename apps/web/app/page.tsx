@@ -6,6 +6,7 @@ import { Carousel } from '@/components/Carousel'
 import { ProductCard } from '@/components/ProductCard'
 import { Reveal } from '@/components/Reveal'
 import { getProducts, getSettings } from '@/lib/data'
+import { CrumbUnderline, HeroDoodles, PieWhisk } from '@/components/HeroArt'
 import { heroMedia, socialMedia, stripMedia } from '@/lib/data/media'
 
 export default async function HomePage() {
@@ -17,10 +18,16 @@ export default async function HomePage() {
       <section className="hero">
         <div className="container hero-grid">
           <div className="hero-copy">
-            <p className="eyebrow">Ms. Crumbini Bakehouse</p>
+            <HeroDoodles />
+            <p className="eyebrow hero-eyebrow">
+              Ms. Crumbini Bakehouse <PieWhisk />
+            </p>
             <h1 className="hero-title">
-              Life happens. <br />
-              <em>Eat crumbs.</em>
+              <span className="hero-serif">Life happens.</span> <br />
+              <em>
+                Eat crumbs.
+                <CrumbUnderline />
+              </em>
             </h1>
             <p className="hero-lead">
               Cupcakes, cookies, cakes and brownies for every mood: the good days, the bad days and the 2am

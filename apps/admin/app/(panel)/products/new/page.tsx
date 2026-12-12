@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ART_NAMES, TONES, listCategories, listProducts } from '@crumbini/db'
+import { PageHead } from '@/components/Heads'
 import { ProductForm, type ProductDraft } from '@/components/ProductForm'
 import { requireAdmin } from '@/lib/auth'
 import { saveProduct } from '../actions'
@@ -13,14 +14,14 @@ export default async function NewProductPage() {
   const last = products.reduce((most, p) => Math.max(most, p.sortOrder), 0)
   const blank: ProductDraft = {
     name: '', category: '', price: '', shortDescription: '', description: '', tags: '', allergens: '', weight: '', weightGrams: '500',
-    isBestseller: false, isNew: false, isEggless: false, inStock: true, postable: false, vehicle: 'bike',
+    isBestseller: false, isNew: false, eggType: 'egg', egglessExtra: '0', inStock: true, postable: false, vehicle: 'bike',
     leadTimeDays: '0', sortOrder: String(last + 10), art: 'wink', tone: 'pink', photo: '', options: [],
   }
 
   return (
     <>
-      <p><Link href="/products" className="text-link">Back to products</Link></p>
-      <div className="page-head"><h1>Add a product</h1></div>
+      <Link href="/products" className="back">← Back to products</Link>
+      <PageHead title="Add a product" info="Fill in the boxes and press Add product. It appears on the menu straight away unless you untick In stock." />
       <ProductForm
         action={saveProduct.bind(null, null)}
         product={blank}

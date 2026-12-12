@@ -26,7 +26,7 @@ export function OrderTracker({ order, token, fresh }: { order: Order | null; tok
     `Hi Ms. Crumbini! I have paid ${formatMoney(order.totals.total)} for order ${order.id}.${order.utr ? ` UTR: ${order.utr}.` : ''} Sending my payment screenshot here.`,
   )
   const { courier, trackingUrl, consignmentNumber } = order.delivery
-  const address = [order.address.line, order.address.city, order.address.state, order.address.pincode]
+  const address = [order.address.line, order.address.city, order.address.district, order.address.state, order.address.pincode, order.address.country]
     .filter(Boolean)
     .join(', ')
 

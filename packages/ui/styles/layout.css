@@ -781,3 +781,27 @@
 .skeleton-row {
   height: 84px;
 }
+
+/* ---------- Wide screens: scale the whole 1240px design up so it fills the window ----------
+   The layout is designed at 1340px (1240px content + side gutters). Above that, every 5% of extra
+   width zooms the page 5%, so text, pictures and spacing grow together and the sides stay tight. */
+@media (min-width: 1407px) { html { zoom: 1.05; } }
+@media (min-width: 1474px) { html { zoom: 1.10; } }
+@media (min-width: 1541px) { html { zoom: 1.15; } }
+@media (min-width: 1608px) { html { zoom: 1.20; } }
+@media (min-width: 1675px) { html { zoom: 1.25; } }
+@media (min-width: 1742px) { html { zoom: 1.30; } }
+@media (min-width: 1809px) { html { zoom: 1.35; } }
+@media (min-width: 1876px) { html { zoom: 1.40; } }
+@media (min-width: 1943px) { html { zoom: 1.45; } }
+@media (min-width: 2010px) { html { zoom: 1.50; } }
+@media (min-width: 2077px) { html { zoom: 1.55; } }
+@media (min-width: 2144px) { html { zoom: 1.60; } }
+@media (min-width: 2211px) { html { zoom: 1.65; } }
+@media (min-width: 2278px) { html { zoom: 1.70; } }
+@media (min-width: 2345px) { html { zoom: 1.75; } }
+@media (min-width: 2412px) { html { zoom: 1.80; } }
+@media (min-width: 2479px) { html { zoom: 1.85; } }
+@media (min-width: 2546px) { html { zoom: 1.90; } }
+@media (min-width: 2613px) { html { zoom: 1.95; } }
+@media (min-width: 2680px) { html { zoom: 2.00; } }

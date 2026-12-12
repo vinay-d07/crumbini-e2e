@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  amountToFreeDelivery, availableDates, checkoutSchema, clampQuantity, computeTotals, createOrderId,
+  amountToFreeDelivery, availableDates, checkoutSchema, composeAddress, clampQuantity, computeTotals, createOrderId,
   courierWarnings, couriersFor, deliveryArea, fieldErrors, filterProducts, nextStatus, paymentMethodsFor,
   pricingFor, formatMoney, kitchenDate, lineKey, normalisePhone, parseProductFilters,
   partyEnquiryMessage, partyEnquirySchema, priceSelection, relatedProducts, whatsappUrl,
-  applyCoupon, haversineKm, indiaPostFee, localDeliveryFee, postZone, postZoneFromState, storeSettings,
+  applyCoupon, eggOption, eggTypeOf, egglessExtra, haversineKm, indiaPostFee, localDeliveryFee, postZone, postZoneFromState, storeSettings,
   type Coupon, type Product, type StoreSettings,
 } from '../src'
 
@@ -81,7 +81,7 @@ describe('checkout validation', () => {
   const now = new Date('2026-11-28T06:00:00Z')
   const good = {
     name: 'Aditi', phone: '+91 98765 43210', email: 'a@example.com', address: '12 Rose Street', city: 'Bengaluru',
-    state: '', pincode: '560001', date: '2026-11-29', slotId: 'noon', note: '', payment: 'upi' as const,
+    district: 'Bengaluru Urban', state: 'Karnataka', pincode: '560001', date: '2026-11-29', slotId: 'noon', note: '', payment: 'upi' as const,
   }
   const local = checkoutSchema(settings, now, { area: 'local' })
   const away = checkoutSchema(settings, now, { area: 'outstation' })
@@ -107,13 +107,18 @@ describe('checkout validation', () => {
   it('refuses same-day delivery', () => {
     expect(local.safeParse({ ...good, date: '2026-11-28' }).success).toBe(false)
   })
-  it('needs a state, and no date or slot, outside Bengaluru', () => {
-    const missing = away.safeParse({ ...good, pincode: '411001' })
+  it('needs a district and state, and no date or slot, outside Bengaluru', () => {
+    const missing = away.safeParse({ ...good, pincode: '411001', district: '', state: '' })
     expect(!missing.success && fieldErrors(missing.error)).toEqual({
-      state: 'Add your state so the post reaches you.',
+      district: 'Add your district.',
+      state: 'Choose your state.',
     })
     const parsed = away.parse({ ...good, pincode: '411001', state: 'Maharashtra', date: 'junk', slotId: 'junk' })
     expect([parsed.date, parsed.slotId]).toEqual(['', ''])
+  })
+  it('joins the address parts with the area last', () => {
+    expect(composeAddress({ house: 'Flat 4B, Rose Apts', street: '17th Main, JP Nagar', landmark: 'near the temple' }))
+      .toBe('Flat 4B, Rose Apts, Near the temple, 17th Main, JP Nagar')
   })
   it('accepts UPI only', () => {
     expect(local.safeParse({ ...good, payment: 'cod' }).success).toBe(false)
@@ -146,20 +151,30 @@ describe('catalogue', () => {
     product({ id: '1', name: 'Choc Cookie', price: 300 }),
     product({ id: '2', name: 'Lemon Cupcake', category: 'cupcakes', price: 100, isEggless: true }),
     product({ id: '3', name: 'Brownie', category: 'brownies', price: 200, tags: ['chocolate'], isBestseller: true }),
+    product({ id: '5', name: 'Either Cake', price: 400, options: [eggOption(5000)] }),
   ]
   it('parses URL filters and ignores unknown values', () => {
     expect(parseProductFilters({ category: 'zzz', sort: 'bad', eggless: '1' }, ['cookies']))
-      .toEqual({ category: undefined, q: undefined, eggless: true, sort: 'featured' })
+      .toEqual({ category: undefined, q: undefined, egg: 'eggless', sort: 'featured' })
+    expect(parseProductFilters({ egg: 'egg' }, []).egg).toBe('egg')
+    expect(parseProductFilters({ egg: 'nope' }, []).egg).toBe('all')
   })
   it('searches, filters and sorts without changing the input', () => {
     expect(filterProducts(list, { q: 'choc' }).map((p) => p.id)).toEqual(['1', '3'])
-    expect(filterProducts(list, { eggless: true }).map((p) => p.id)).toEqual(['2'])
-    expect(filterProducts(list, { sort: 'price-asc' }).map((p) => p.id)).toEqual(['2', '3', '1'])
-    expect(list.map((p) => p.id)).toEqual(['1', '2', '3'])
+    expect(filterProducts(list, { egg: 'eggless' }).map((p) => p.id)).toEqual(['2', '5'])
+    expect(filterProducts(list, { egg: 'egg' }).map((p) => p.id)).toEqual(['1', '3', '5'])
+    expect(filterProducts(list, { sort: 'price-asc' }).map((p) => p.id)).toEqual(['2', '3', '1', '5'])
+    expect(list.map((p) => p.id)).toEqual(['1', '2', '3', '5'])
+  })
+  it('reads how a product is made, also from older records', () => {
+    expect(eggTypeOf({ isEggless: true })).toBe('eggless')
+    expect(eggTypeOf({ options: [eggOption(0)] })).toBe('both')
+    expect(eggTypeOf({})).toBe('egg')
+    expect(egglessExtra({ options: [eggOption(5000)] })).toBe(5000)
   })
   it('recommends the same category, then bestsellers', () => {
     const more = [...list, product({ id: '4' })]
-    expect(relatedProducts(list[0]!, more).map((p) => p.id)).toEqual(['4', '3'])
+    expect(relatedProducts(list[0]!, more).map((p) => p.id)).toEqual(['5', '4', '3'])
   })
   it('makes readable order ids', () => {
     expect(createOrderId()).toMatch(/^MC-[2-9A-HJ-NP-Z]{8}$/)
@@ -234,7 +249,7 @@ describe('india post fee', () => {
 
 describe('coupons', () => {
   const base: Coupon = {
-    code: 'SWEET10', kind: 'percent', percent: 10, maxDiscount: 10000, minOrder: 50000, expiresAt: null,
+    code: 'SWEET10', kind: 'percent', percent: 10, amount: 0, maxDiscount: 10000, minOrder: 50000, expiresAt: null,
     usageLimit: 0, usedCount: 0, oncePerCustomer: false, active: true,
   }
   const now = new Date('2026-12-06T00:00:00Z')
@@ -250,5 +265,10 @@ describe('coupons', () => {
   })
   it('can waive delivery', () => {
     expect(applyCoupon({ ...base, kind: 'free_delivery' }, 60000, now)).toMatchObject({ ok: true, freeDelivery: true })
+  })
+  it('takes a flat amount off, never more than the subtotal', () => {
+    const flat: Coupon = { ...base, kind: 'flat', amount: 10000, minOrder: 0 }
+    expect(applyCoupon(flat, 60000, now)).toMatchObject({ ok: true, discount: 10000, label: '₹100 off' })
+    expect(applyCoupon(flat, 8000, now)).toMatchObject({ ok: true, discount: 8000 })
   })
 })

@@ -60,7 +60,7 @@ function orderCard(order: Order): string {
     totals.rounding !== 0 ? row('Rounding', formatMoney(totals.rounding)) : '',
     row('Total', formatMoney(totals.total), true),
   ].join('')
-  const where = [order.address.line, order.address.city, order.address.pincode].filter(Boolean).join(', ')
+  const where = [order.address.line, order.address.city, order.address.district, order.address.pincode].filter(Boolean).join(', ')
   return `<tr><td style="padding:20px 32px 8px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${COLOR.cream};border:1px solid ${COLOR.line};border-radius:16px">
 <tr><td style="padding:18px 20px">
@@ -127,25 +127,43 @@ export function orderPlacedEmail(order: Order, trackingUrl: string): Message {
   })
 }
 
-const STATUS_COPY: Partial<Record<OrderStatus, { heading: string; intro: (id: string) => string; subject: (id: string) => string }>> = {
+type StatusCopy = { heading: string; intro: (order: Order) => string; subject: (id: string) => string }
+
+/** What the "on the way" email says depends on who is carrying the parcel. */
+function handoverIntro(order: Order): string {
+  const { courier, trackingUrl, consignmentNumber } = order.delivery
+  if (courier === 'porter') {
+    return `Good news! Your order ${order.id} has been handed to our delivery partner, Porter, and a rider is bringing it to you now.` +
+      (trackingUrl ? ` Follow the rider live here: ${trackingUrl}` : ' Please keep your phone handy in case the rider calls.')
+  }
+  if (courier === 'india_post') {
+    return `Good news! Your order ${order.id} has been packed and handed to our delivery partner, India Post, and is on its way to you by post.` +
+      (consignmentNumber
+        ? ` Your consignment number is ${consignmentNumber}. You can track it on the India Post website (indiapost.gov.in).`
+        : ' We will share the consignment number on your order page.')
+  }
+  return `Good news! Your order ${order.id} has been handed to our delivery partner and is on its way to you.`
+}
+
+const STATUS_COPY: Partial<Record<OrderStatus, StatusCopy>> = {
   packed: {
     heading: 'Your order is ready 🎀',
-    intro: (id) => `Order ${id} is boxed with love and ready to go.`,
+    intro: (order) => `Order ${order.id} is boxed with love and ready to go.`,
     subject: (id) => `Order ${id} is ready`,
   },
   out_for_delivery: {
     heading: 'On the way 🛵',
-    intro: (id) => `Order ${id} is out for delivery. Your crumbs are zooming over.`,
+    intro: handoverIntro,
     subject: (id) => `Order ${id} is on the way`,
   },
   delivered: {
     heading: 'Delivered 🎉',
-    intro: (id) => `Order ${id} has been delivered. Life happened. Now eat crumbs!`,
+    intro: (order) => `Order ${order.id} has been delivered. Life happened. Now eat crumbs!`,
     subject: (id) => `Order ${id} was delivered`,
   },
   cancelled: {
     heading: 'Order cancelled',
-    intro: (id) => `Order ${id} has been cancelled. If this is a surprise, WhatsApp us and we will sort it out.`,
+    intro: (order) => `Order ${order.id} has been cancelled. If this is a surprise, WhatsApp us and we will sort it out.`,
     subject: (id) => `Order ${id} was cancelled`,
   },
 }
@@ -155,8 +173,8 @@ export function statusEmail(order: Order, trackingUrl: string): Message | null {
   const copy = STATUS_COPY[order.status]
   if (!copy) return null
   return customerEmail(order, {
-    heading: copy.heading,
-    intro: copy.intro(order.id),
+    heading: order.status === 'out_for_delivery' && order.delivery.courier === 'india_post' ? 'Posted 📦' : copy.heading,
+    intro: copy.intro(order),
     subject: copy.subject(order.id),
     trackingUrl,
     button: order.status === 'cancelled' ? 'View your order' : 'Track your order',

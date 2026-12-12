@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Figtree } from 'next/font/google'
+import { Figtree, Fraunces } from 'next/font/google'
 import { connection } from 'next/server'
 import type { ReactNode } from 'react'
 import { BagBar } from '@/components/BagBar'
@@ -27,6 +27,14 @@ const figtree = Figtree({
   display: 'swap',
 })
 
+// Only the homepage headline's first line uses the serif.
+const fraunces = Fraunces({
+  subsets: ['latin'],
+  weight: ['600'],
+  variable: '--font-serif',
+  display: 'swap',
+})
+
 export const metadata: Metadata = {
   title: { default: 'Ms. Crumbini Bakehouse · Life Happens, Eat Crumbs', template: '%s · Ms. Crumbini' },
   description: 'Ms. Crumbini — a cloud kitchen baking cupcakes, cookies, cakes and croissants. Life happens. Eat crumbs.',
@@ -51,7 +59,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   )
 
   return (
-    <html lang="en" className={`${figtree.variable} ${matcha.variable}`} data-scroll-behavior="smooth">
+    <html lang="en" className={`${figtree.variable} ${matcha.variable} ${fraunces.variable}`} data-scroll-behavior="smooth">
       <body>
         {/* Without JavaScript, nothing should stay hidden waiting to fade in. */}
         <noscript>

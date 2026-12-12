@@ -47,7 +47,8 @@ function readForm(data: FormData): ProductInput {
     weightGrams: wholeNumber(data, 'weightGrams'),
     isBestseller: data.has('isBestseller'),
     isNew: data.has('isNew'),
-    isEggless: data.has('isEggless'),
+    eggType: text(data, 'eggType') as ProductInput['eggType'],
+    egglessExtra: text(data, 'egglessExtra').trim() === '' ? 0 : paise(text(data, 'egglessExtra')),
     inStock: data.has('inStock'),
     postable: data.has('postable'),
     vehicle: text(data, 'vehicle') as ProductInput['vehicle'],
@@ -75,19 +76,20 @@ export async function saveProduct(id: string | null, _previous: FormState, data:
   }, 'Saved.')
   if (state.error) return state
   revalidatePath('/', 'layout')
-  redirect('/products')
+  const name = text(data, 'name').trim()
+  redirect(`/products?done=${encodeURIComponent(id ? `${name} saved.` : `${name} added to the menu.`)}`)
 }
 
-export async function changeStock(id: string, inStock: boolean): Promise<FormState> {
+export async function changeStock(id: string, name: string, inStock: boolean): Promise<FormState> {
   await requireAdmin()
-  const state = await attempt(() => setProductInStock(id, inStock), '')
+  const state = await attempt(() => setProductInStock(id, inStock), inStock ? `${name} is back in stock.` : `${name} is marked sold out.`)
   revalidatePath('/', 'layout')
   return state
 }
 
-export async function changeArchived(id: string, archived: boolean): Promise<FormState> {
+export async function changeArchived(id: string, name: string, archived: boolean): Promise<FormState> {
   await requireAdmin()
-  const state = await attempt(() => setProductArchived(id, archived), '')
+  const state = await attempt(() => setProductArchived(id, archived), archived ? `${name} archived.` : `${name} is back on the menu.`)
   revalidatePath('/', 'layout')
   return state
 }

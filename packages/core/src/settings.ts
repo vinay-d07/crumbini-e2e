@@ -2,10 +2,10 @@ import type { StoreSettings } from './types'
 
 /** Money is in paise. Everything marked PLACEHOLDER must be confirmed by the owner. */
 export const storeSettings: StoreSettings = {
-  // Approximate: J.P. Nagar 2nd Phase. Set the exact pin in the admin app (Settings).
+  // The shop's exact pin, from the owner. Editable in the admin app (Settings).
   shop: {
-    lat: 12.9082,
-    lng: 77.5861,
+    lat: 12.9106158,
+    lng: 77.5913202,
     address: 'Miss Crumbini Bakehouse, 8th Cross, Central Mall, 1753, 17th Main Rd, near Thirumala Temple, 2nd Phase, J. P. Nagar, Bengaluru 560078',
   },
   storeClosed: { closed: false, message: 'Bringing you something new. We will be back soon!' },

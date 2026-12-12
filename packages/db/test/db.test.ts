@@ -67,7 +67,7 @@ async function request(
   return {
     details: {
       name: 'Aditi', phone: '98765 43210', email: 'a@example.com', address: '12 Rose Street', city: 'Somewhere',
-      state: 'Maharashtra', pincode, date: DATE, slotId: '12-14', note: '', payment: 'upi',
+      district: 'Pune', state: 'Maharashtra', pincode, date: DATE, slotId: '12-14', note: '', payment: 'upi',
       deliveryMethod: post ? 'india_post' as const : 'porter' as const,
     },
     lines: [{ productId, selections: {}, quantity }],
@@ -132,6 +132,24 @@ describe('catalogue', () => {
     await expect(createProduct({
       ...input, options: [{ name: 'Off', choices: [{ label: 'Free', priceDelta: -20000 }] }],
     })).rejects.toThrow('less than ₹1')
+  })
+  it('builds the egg choice from the egg setting, keeping other groups', async () => {
+    const id = await createProduct({ ...input, eggType: 'both', egglessExtra: 5000 })
+    const doc = (await getProductDoc(id))!
+    expect(doc.eggType).toBe('both')
+    expect(doc.options.map((g) => g.id)).toEqual(['egg', 'box'])
+    expect(doc.options[0]!.choices).toEqual([
+      { id: 'with-egg', label: 'With egg', priceDelta: 0 },
+      { id: 'eggless', label: 'Eggless', priceDelta: 5000 },
+    ])
+    // Switching to eggless only drops the choice and marks the product eggless.
+    await edit(id, { eggType: 'eggless', options: doc.options.map(({ id: gid, name, choices }) => ({ id: gid, name, choices })) })
+    const after = (await getProductDoc(id))!
+    expect(after.options.map((g) => g.id)).toEqual(['box'])
+    expect(after.isEggless).toBe(true)
+    // A hand-made group called "Egg" never takes the reserved id.
+    const other = await createProduct({ ...input, eggType: 'both', options: [{ name: 'Egg', choices: [{ label: 'Yes', priceDelta: 0 }] }] })
+    expect((await getProductDoc(other))!.options.map((g) => g.id)).toEqual(['egg', 'egg-2'])
   })
   it('refuses a duplicate category', async () => {
     await expect(createCategory({ name: 'Cookies', blurb: 'x', art: 'wink', tone: 'pink', sortOrder: 1 }))
@@ -263,6 +281,26 @@ describe('payment and store rules', () => {
       state: '', phone: '9876543210', couponCode: 'SWEET10',
     }, NOW)
     expect(again.coupon).toMatchObject({ ok: false })
+  })
+})
+
+describe('flat coupons', () => {
+  it('takes a fixed amount off and needs an amount', async () => {
+    await expect(createCoupon({
+      code: 'flat0', kind: 'flat', percent: 0, amount: 0, maxDiscount: 0, minOrder: 0, expiresAt: '',
+      usageLimit: 0, oncePerCustomer: false, active: true,
+    })).rejects.toThrow('how many rupees')
+    await createCoupon({
+      code: 'flat50', kind: 'flat', percent: 0, amount: 5000, maxDiscount: 0, minOrder: 0, expiresAt: '',
+      usageLimit: 0, oncePerCustomer: false, active: true,
+    })
+    const first = await request({ couponCode: 'flat50' })
+    const quote = await quoteOrder({
+      lines: first.lines, deliveryMethod: 'porter', pincode: '560001', address: '12 Rose Street', city: 'Somewhere',
+      state: '', phone: '', couponCode: 'flat50',
+    }, NOW)
+    expect(quote.coupon).toMatchObject({ ok: true, label: '₹50 off' })
+    expect(quote.totals.discount).toBe(5000)
   })
 })
 

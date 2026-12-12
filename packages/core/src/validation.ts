@@ -35,12 +35,9 @@ export function checkoutSchema(
     address: z.string().trim()
       .min(8, 'Add a house number and street so our rider can find you.')
       .max(300, 'Keep the address under 300 characters.'),
-    city: z.string().trim().min(2, 'Add your city.').max(60, 'Keep the city under 60 characters.'),
-    state: local
-      ? unused
-      : z.string().trim()
-          .min(2, 'Add your state so the post reaches you.')
-          .max(60, 'Keep the state under 60 characters.'),
+    city: z.string().trim().min(2, 'Add your city or town.').max(60, 'Keep the city under 60 characters.'),
+    district: z.string().trim().min(2, 'Add your district.').max(60, 'Keep the district under 60 characters.'),
+    state: z.string().trim().min(2, 'Choose your state.').max(60, 'Keep the state under 60 characters.'),
     pincode: z.string().trim().regex(/^[1-9]\d{5}$/, 'Pincodes have 6 digits.'),
     date: local ? z.string().refine((d) => dates.includes(d), 'Choose an available delivery date.') : unused,
     slotId: local

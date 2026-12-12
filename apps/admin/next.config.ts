@@ -14,6 +14,8 @@ try {
 const config: NextConfig = {
   transpilePackages: ['@crumbini/core', '@crumbini/db', '@crumbini/ui'],
   turbopack: { root },
+  // The e2e runner builds into its own folder so it can run beside a normal dev server.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   poweredByHeader: false,
   // Room for a 5 MB product photo plus the rest of the form.
   experimental: { serverActions: { bodySizeLimit: '6mb' } },

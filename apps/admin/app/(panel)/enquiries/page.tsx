@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { formatDeliveryDate } from '@crumbini/core'
 import { listEnquiries, listSubscribers } from '@crumbini/db'
 import { CopyButton } from '@/components/CopyButton'
+import { PageHead, SectionHead } from '@/components/Heads'
 import { requireAdmin } from '@/lib/auth'
 import { kitchenStamp } from '@/lib/dates'
 
@@ -13,9 +14,12 @@ export default async function EnquiriesPage() {
 
   return (
     <>
-      <div className="page-head"><h1>Party and corporate enquiries</h1></div>
+      <PageHead
+        title="Party and corporate enquiries"
+        info="Requests from the Party orders page. The customer also sends the same message on WhatsApp or email, so reply to them there."
+      />
       {enquiries.length === 0 ? (
-        <p className="card">No enquiries yet.</p>
+        <div className="empty"><strong>No enquiries yet.</strong></div>
       ) : (
         <>
           <p className="muted">
@@ -38,13 +42,13 @@ export default async function EnquiriesPage() {
       )}
 
       <div className="page-head" style={{ marginTop: 32 }}>
-        <h2>Newsletter sign-ups ({subscribers.length})</h2>
+        <SectionHead title={`Newsletter sign-ups (${subscribers.length})`} info="Emails from the sign-up box in the shop’s footer. Copy them all to paste into your email tool." />
         {subscribers.length > 0 && (
           <CopyButton value={subscribers.map((s) => s._id).join(', ')} label="all email addresses" />
         )}
       </div>
       {subscribers.length === 0 ? (
-        <p className="card">Nobody has signed up yet.</p>
+        <div className="empty"><strong>Nobody has signed up yet.</strong></div>
       ) : (
         <div className="card table-wrap">
           <table>

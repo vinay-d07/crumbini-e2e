@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { DEFAULT_WEIGHT_GRAMS, type Product } from '@crumbini/core'
+import { DEFAULT_WEIGHT_GRAMS, eggTypeOf, type Product } from '@crumbini/core'
 import { ART_NAMES, TONES, slugify } from './catalog'
 import { collections, type HamperDoc, type ProductDoc } from './collections'
 import { InputError, isDuplicate, parseInput } from './errors'
@@ -21,10 +21,10 @@ export const hamperInputSchema = z.object({
     quantity: z.number().int().min(1).max(50),
   })).min(1, 'Add at least one product.').max(30, 'Use at most 30 products.'),
   /** Paise. Blank means "work it out from the products and the discount". */
-  price: z.number().int().min(100, 'The price must be at least ₹1.').max(100_000_00).nullable(),
+  price: z.number('Enter the price in rupees, such as 999.').int().min(100, 'The price must be at least ₹1.').max(100_000_00, 'That price looks too high.').nullable(),
   discountPercent: z.number().int().min(0).max(90),
   inStock: z.boolean(),
-  sortOrder: z.number().int().min(0).max(100_000),
+  sortOrder: z.number('The order is a whole number, such as 10.').int().min(0).max(100_000),
   art: z.enum(ART_NAMES),
   tone: z.enum(TONES),
 })
@@ -98,6 +98,8 @@ export function hamperToProduct(doc: HamperDoc, products: readonly ProductDoc[])
   const parts = doc.items.map((item) => ({ item, product: products.find((p) => p._id === item.productId) }))
   const known = parts.flatMap((p) => (p.product ? [{ item: p.item, product: p.product }] : []))
   const complete = known.length === parts.length && known.every((p) => !p.product.archived && p.product.inStock)
+  // A hamper has no egg choice of its own: it is eggless only when everything inside always is.
+  const eggless = known.length > 0 && known.every((p) => eggTypeOf(p.product) === 'eggless')
   return {
     id: doc._id,
     slug: doc.slug,
@@ -109,7 +111,8 @@ export function hamperToProduct(doc: HamperDoc, products: readonly ProductDoc[])
     tags: ['hamper', 'gift'],
     allergens: [...new Set(known.flatMap((p) => p.product.allergens))],
     weight: `${known.reduce((n, p) => n + p.item.quantity, 0)} treats`,
-    isEggless: known.length > 0 && known.every((p) => p.product.isEggless),
+    isEggless: eggless,
+    eggType: eggless ? 'eggless' : 'egg',
     inStock: doc.inStock && complete,
     postable: known.every((p) => p.product.postable),
     vehicle: known.some((p) => p.product.vehicle === 'car') ? 'car' : 'bike',

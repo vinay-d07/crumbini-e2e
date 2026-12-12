@@ -5,7 +5,7 @@ import { useAction, type Action } from './useAction'
 export function LoginForm({ action }: { action: Action }) {
   const { state, busy, onSubmit } = useAction(action)
   return (
-    <form method="post" onSubmit={onSubmit} className="stack" noValidate>
+    <form method="post" onSubmit={(e) => void onSubmit(e)} className="stack" noValidate>
       <div className="field">
         <label htmlFor="email">Email</label>
         <input id="email" name="email" className="input" type="email" autoComplete="username" required />

@@ -83,10 +83,11 @@ try {
   check((await admin.evaluate(() => navigator.clipboard.readText())) === '9876543210', 'copy button copies')
 
   step = 'advance'
-  for (const next of ['In the oven', 'Boxed with love', 'On the way']) {
-    await admin.getByRole('button', { name: `Mark as “${next}”` }).click()
-    await admin.locator('.page-head .tag', { hasText: next }).waitFor()
-  }
+  // After the payment is verified the only step offered is "On the way".
+  check(!(await admin.getByRole('button', { name: 'Mark as “In the oven”' }).isVisible()), 'kitchen steps are not offered')
+  await admin.getByRole('button', { name: 'Mark as “On the way”' }).click()
+  await admin.locator('.page-head .tag', { hasText: 'On the way' }).waitFor()
+  check(await admin.getByRole('button', { name: 'Mark as “Delivered”' }).isVisible(), 'delivered is offered next')
   check(await admin.getByText('(can no longer change)').isVisible(), 'courier locked once on the way')
   await admin.screenshot({ path: `${SHOTS}/admin-order-1280.png`, fullPage: true })
   await axe(admin, 'order@1280')

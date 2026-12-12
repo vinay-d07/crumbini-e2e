@@ -25,6 +25,12 @@ export function PinMap({ center, pin, onPin }: {
   const marker = useRef<Marker | null>(null)
   const latest = useRef({ onPin, pin })
   latest.current = { onPin, pin }
+  /** The last point the map itself reported, so the view only jumps for pins set from outside. */
+  const emitted = useRef<Point | null>(null)
+  const report = (point: Point) => {
+    emitted.current = point
+    latest.current.onPin(point)
+  }
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -47,13 +53,13 @@ export function PinMap({ center, pin, onPin }: {
             .addTo(instance)
             .on('dragend', () => {
               const at = marker.current!.getLatLng()
-              latest.current.onPin({ lat: at.lat, lng: at.lng })
+              report({ lat: at.lat, lng: at.lng })
             })
         }
       }
       instance.on('click', (e) => {
         put({ lat: e.latlng.lat, lng: e.latlng.lng })
-        latest.current.onPin({ lat: e.latlng.lat, lng: e.latlng.lng })
+        report({ lat: e.latlng.lat, lng: e.latlng.lng })
       })
       if (latest.current.pin) put(latest.current.pin)
       map.current = instance
@@ -86,10 +92,14 @@ export function PinMap({ center, pin, onPin }: {
           .addTo(map.current)
           .on('dragend', () => {
             const spot = marker.current!.getLatLng()
-            latest.current.onPin({ lat: spot.lat, lng: spot.lng })
+            report({ lat: spot.lat, lng: spot.lng })
           })
       }
-      if (!map.current.getBounds().contains(at)) map.current.setView(at, Math.max(map.current.getZoom(), 16))
+      // A pin from the address search or the phone's location: zoom in so the customer can see
+      // exactly where it is and fix it. Taps and drags on the map keep the view as it is.
+      const own = emitted.current
+      const fromMap = own !== null && Math.abs(own.lat - pin.lat) < 1e-5 && Math.abs(own.lng - pin.lng) < 1e-5
+      if (!fromMap) map.current.setView(at, Math.max(map.current.getZoom(), 17))
     })
   }, [pin?.lat, pin?.lng]) // eslint-disable-line react-hooks/exhaustive-deps
 

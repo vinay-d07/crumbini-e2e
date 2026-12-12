@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { relatedProducts } from '@crumbini/core'
-import { ArrowLeftIcon, Badges, CareCard, Shot } from '@crumbini/ui'
+import { ArrowLeftIcon, Badges, CareCard, EggMark, Shot, TruckIcon } from '@crumbini/ui'
 import { BuyPanel } from '@/components/BuyPanel'
 import { ProductCard } from '@/components/ProductCard'
 import { Reveal } from '@/components/Reveal'
@@ -13,8 +13,9 @@ export async function generateMetadata({ params }: PageProps<'/product/[slug]'>)
   return product ? { title: product.name, description: product.shortDescription } : { title: 'Not found' }
 }
 
-export default async function ProductPage({ params }: PageProps<'/product/[slug]'>) {
+export default async function ProductPage({ params, searchParams }: PageProps<'/product/[slug]'>) {
   const product = await getProduct((await params).slug)
+  const eggless = (await searchParams).egg === 'eggless'
   if (!product) notFound()
   const related = relatedProducts(product, await getProducts(), 6)
 
@@ -27,9 +28,11 @@ export default async function ProductPage({ params }: PageProps<'/product/[slug]
           <div className="pdp-info">
             <div className="pdp-badges"><Badges product={product} /></div>
             <h1 className="pdp-title">{product.name}</h1>
+            <div className="pdp-marks"><EggMark product={product} /></div>
             <p className="pdp-desc">{product.description}</p>
             <BuyPanel
               key={product.id}
+              eggless={eggless}
               product={{
                 id: product.id, name: product.name, price: product.price,
                 options: product.options, inStock: product.inStock,
@@ -45,13 +48,21 @@ export default async function ProductPage({ params }: PageProps<'/product/[slug]
                 </ul>
               </div>
             )}
+            <p className="pdp-delivery">
+              <TruckIcon size={26} />
+              <span>
+                <strong>Delivery:</strong>{' '}
+                {product.postable ? 'Bengaluru, and by post across India' : 'Bengaluru only'}
+                <small>
+                  {product.postable
+                    ? 'Porter to your door in Bengaluru, India Post everywhere else.'
+                    : 'Delivered fresh by Porter inside Bengaluru.'}
+                </small>
+              </span>
+            </p>
             <ul className="pdp-facts">
               <li><strong>Weight:</strong> {product.weight}</li>
               <li><strong>Contains:</strong> {product.allergens.join(', ')}</li>
-              <li>
-                <strong>Delivery:</strong>{' '}
-                {product.postable ? 'Bengaluru, and by post across India' : 'Bengaluru only'}
-              </li>
             </ul>
             <CareCard />
           </div>

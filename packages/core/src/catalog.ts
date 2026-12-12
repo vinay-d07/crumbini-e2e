@@ -1,11 +1,15 @@
+import { canBeEggless, canHaveEgg } from './egg'
 import type { Product } from './types'
 
 export type SortOrder = 'featured' | 'price-asc' | 'price-desc'
 
+/** "all" shows everything; the others keep products that can be had that way. */
+export type EggFilter = 'all' | 'egg' | 'eggless'
+
 export interface ProductFilters {
   category?: string
   q?: string
-  eggless: boolean
+  egg: EggFilter
   sort: SortOrder
 }
 
@@ -19,10 +23,12 @@ export function parseProductFilters(params: Params, categoryIds: readonly string
   }
   const category = one('category')
   const sort = one('sort')
+  const egg = one('egg')
   return {
     category: category && categoryIds.includes(category) ? category : undefined,
     q: one('q')?.slice(0, 80) || undefined,
-    eggless: one('eggless') === '1',
+    // "eggless=1" is the older link, still used by the footer and shared links.
+    egg: egg === 'egg' || egg === 'eggless' ? egg : one('eggless') === '1' ? 'eggless' : 'all',
     sort: sort === 'price-asc' || sort === 'price-desc' ? sort : 'featured',
   }
 }
@@ -32,7 +38,8 @@ export function filterProducts(products: readonly Product[], filters: Partial<Pr
   const words = (filters.q ?? '').toLowerCase().split(/\s+/).filter(Boolean)
   const result = products.filter((p) => {
     if (filters.category && p.category !== filters.category) return false
-    if (filters.eggless && !p.isEggless) return false
+    if (filters.egg === 'eggless' && !canBeEggless(p)) return false
+    if (filters.egg === 'egg' && !canHaveEgg(p)) return false
     const text = `${p.name} ${p.shortDescription} ${p.description} ${p.category} ${p.tags.join(' ')}`.toLowerCase()
     return words.every((w) => text.includes(w))
   })

@@ -36,39 +36,66 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/* The punchline: bigger, tilted, with a pink "sticker" offset and a hand-drawn squiggle. */
+.hero-copy { position: relative; }
+
+.hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.hero-piewhisk { width: 3.6em; height: auto; flex: none; margin-top: -0.6em; }
+
+/* "Life happens." in a sturdy serif; the punchline stays in the round display face. */
+.hero-serif {
+  font-family: var(--font-serif), Georgia, 'Times New Roman', serif;
+  font-weight: 600;
+  font-size: 0.96em;
+  letter-spacing: -0.025em;
+}
+
 .hero-title em {
   position: relative;
   display: inline-block;
-  margin-top: 0.12em;
-  padding-bottom: 0.16em;
+  margin-top: 0.08em;
+  padding-bottom: 0.32em;
   font-style: normal;
-  font-size: 1.16em;
+  font-size: 1.12em;
   color: var(--red);
-  rotate: -2.5deg;
-  transform-origin: left center;
-  text-shadow: 0.04em 0.05em 0 var(--pink);
+  text-shadow: 0.05em 0.06em 0 var(--pink);
 }
 
-.hero-title em::after {
-  content: '';
+/* Brush underline with crumbs: a little wider than the words, scaling with them. */
+.hero-underline {
   position: absolute;
-  left: 0.02em;
-  right: 0.04em;
-  bottom: 0;
-  height: 0.16em;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 10' preserveAspectRatio='none'%3E%3Cpath d='M0 5 Q5 0 10 5 T20 5 T30 5 T40 5' fill='none' stroke='%23d12914' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E")
-    center / 100% 100% no-repeat;
+  left: -0.12em;
+  bottom: -0.06em;
+  width: calc(100% + 0.3em);
+  height: auto;
+  pointer-events: none;
 }
 
-.hero-lead {
-  max-width: 40ch;
-  font-size: clamp(1.1rem, 1.5vw, 1.28rem);
-  font-weight: 500;
-  line-height: 1.6;
-  letter-spacing: 0.005em;
-  color: color-mix(in srgb, var(--cocoa) 78%, transparent);
-  text-wrap: pretty;
+.hero-lead { color: var(--cocoa); }
+
+/* Doodles float at the right edge of the headline block. */
+.doodle { position: absolute; height: auto; pointer-events: none; }
+.doodle-cookie { width: clamp(44px, 5vw, 70px); top: 0.5%; right: 2%; rotate: 12deg; }
+.doodle-cupcake { width: clamp(34px, 3.8vw, 52px); top: 17%; right: -2%; rotate: -6deg; }
+.doodle-spark-a { width: 20px; top: -2%; right: 18%; }
+.doodle-spark-b { width: 26px; top: 40%; right: 4%; }
+.doodle-spark-c { width: 15px; top: 47%; right: 0; }
+
+@media (max-width: 860px) {
+  .doodle-cookie { right: 0; }
+  .doodle-cupcake { top: 21%; right: 4%; }
+  .doodle-spark-b { top: 36%; }
+}
+@media (max-width: 480px) {
+  .hero-piewhisk { width: 3em; }
+  .doodle-cookie { width: 40px; top: -6px; }
+  .doodle-cupcake { display: none; }
+  .doodle-spark-a, .doodle-spark-c { display: none; }
+  .doodle-spark-b { top: 30%; right: 0; }
 }
 
 .hero-visual {

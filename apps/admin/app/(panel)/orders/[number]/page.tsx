@@ -7,6 +7,9 @@ import {
 } from '@crumbini/core'
 import { getAdminOrder } from '@crumbini/db'
 import { ActionForm } from '@/components/ActionForm'
+import { AutoRefresh } from '@/components/AutoRefresh'
+import { Field } from '@/components/Field'
+import { PageHead, SectionHead } from '@/components/Heads'
 import { CopyButton } from '@/components/CopyButton'
 import { CourierForm } from '@/components/CourierForm'
 import { requireAdmin } from '@/lib/auth'
@@ -22,8 +25,12 @@ export default async function OrderPage({ params }: PageProps<'/orders/[number]'
 
   const { delivery } = order
   const next = nextStatus(order.status)
-  const moves = laterStatuses(order.status).map((target) => ({ target, blocker: advanceBlocker(order, target) }))
-  const address = [order.address.line, order.address.city, order.address.state, order.address.pincode]
+  // Staff only ever press "On the way", then "Delivered". The quieter kitchen steps stay out of the way.
+  const moves = laterStatuses(order.status)
+    .filter((target) => target === 'out_for_delivery' || target === 'delivered')
+    .slice(0, 1)
+    .map((target) => ({ target, blocker: advanceBlocker(order, target) }))
+  const address = [order.address.line, order.address.city, order.address.district, order.address.state, order.address.pincode, order.address.country]
     .filter(Boolean)
     .join(', ')
   const storefront = process.env.STOREFRONT_URL?.replace(/\/$/, '') || 'http://localhost:3000'
@@ -46,19 +53,20 @@ export default async function OrderPage({ params }: PageProps<'/orders/[number]'
 
   return (
     <>
-      <p><Link href="/" className="text-link">Back to orders</Link></p>
-      <div className="page-head">
-        <h1>{order.id}</h1>
-        <span>
-          <span className="tag">{ORDER_STATUS_INFO[order.status].label}</span>{' '}
-          <span className={verified ? 'tag' : 'tag tag-alert'}>{verified ? 'Payment verified' : 'Payment not verified'}</span>
-        </span>
-      </div>
+      <AutoRefresh seconds={15} />
+      <Link href="/" className="back">← Back to orders</Link>
+      <PageHead
+        title={order.id}
+        info="Everything about one order. Work down the right-hand side: verify the payment, choose how it travels, add tracking, then move the status along. The customer is emailed at each step."
+      >
+        <span className="tag">{ORDER_STATUS_INFO[order.status].label}</span>
+        <span className={verified ? 'tag tag-good' : 'tag tag-alert'}>{verified ? 'Payment verified' : 'Payment not verified'}</span>
+      </PageHead>
 
       <div className="order-layout">
         <div className="stack">
           <section className="card stack" aria-labelledby="box-title">
-            <h2 id="box-title">What to bake</h2>
+            <SectionHead id="box-title" title="What to bake" info="The treats, the choices the customer picked (such as Eggless) and when they are due." />
             <p>
               {order.slot
                 ? <>For <strong>{formatDeliveryDate(order.slot.date)}, {formatSlot(order.slot)}</strong></>
@@ -95,7 +103,7 @@ export default async function OrderPage({ params }: PageProps<'/orders/[number]'
           </section>
 
           <section className="card stack" aria-labelledby="send-title">
-            <h2 id="send-title">Where it goes</h2>
+            <SectionHead id="send-title" title="Where it goes" info="The customer’s details and address. Use Copy to paste them into Porter or onto the parcel." />
             <dl className="facts">
               {facts.map(([label, value]) => (
                 <div key={label}>
@@ -108,7 +116,7 @@ export default async function OrderPage({ params }: PageProps<'/orders/[number]'
           </section>
 
           <section className="card stack" aria-labelledby="history-title">
-            <h2 id="history-title">History</h2>
+            <SectionHead id="history-title" title="History" info="Every change to this order, who made it and when, including emails sent to the customer." />
             <ul className="lines">
               {order.history.map((entry, i) => (
                 <li key={i}>
@@ -122,7 +130,7 @@ export default async function OrderPage({ params }: PageProps<'/orders/[number]'
 
         <div className="stack">
           <section className="card stack" aria-labelledby="pay-title">
-            <h2 id="pay-title">Payment</h2>
+            <SectionHead id="pay-title" title="Payment" info="Customers pay by UPI and upload a screenshot. Check the amount and UTR in your bank app before verifying: verifying emails the customer that the order is confirmed." />
             <p>
               Customer says they paid <strong>{formatMoney(order.totals.total)}</strong>.
               {order.utr ? <> UTR: <strong>{order.utr}</strong></> : <> No UTR given.</>}
@@ -145,17 +153,27 @@ export default async function OrderPage({ params }: PageProps<'/orders/[number]'
             ) : order.status === 'cancelled' ? null : (
               <ActionForm
                 primary submit="Mark payment verified"
-                confirm={`Mark ${formatMoney(order.totals.total)} as received for ${order.id}? ${order.customer.name} will be emailed.`}
+                confirm={{
+                  title: `Mark ${formatMoney(order.totals.total)} as received?`,
+                  body: `Only do this once the money is in your account. ${order.customer.name} will be emailed that order ${order.id} is confirmed.`,
+                  confirm: 'Yes, payment received',
+                }}
                 action={verify.bind(null, order.id)}
               />
             )}
           </section>
 
           <section className="card stack" aria-labelledby="status-title">
-            <h2 id="status-title">Status</h2>
+            <SectionHead id="status-title" title="Status" info="After the payment is verified, press “On the way” when the parcel is handed to Porter or India Post. The customer gets an email saying who has it, with the tracking. Press “Delivered” once it arrives." />
             {next ? (
               <>
-                <p className="muted">Move the order forward, or jump straight to a later step.</p>
+                {verified && order.status !== 'out_for_delivery' && (
+                  <p className="muted">
+                    {delivery.trackingUrl || delivery.consignmentNumber
+                      ? 'The email tells the customer who has the parcel and includes the tracking.'
+                      : 'Add the tracking below first, so it goes in the customer’s email.'}
+                  </p>
+                )}
                 {moves.map(({ target, blocker }, i) => blocker ? (
                   <p key={target}><strong>{ORDER_STATUS_INFO[target].label}:</strong> {blocker}</p>
                 ) : (
@@ -172,14 +190,20 @@ export default async function OrderPage({ params }: PageProps<'/orders/[number]'
             {canCancel(order.status) && (
               <ActionForm
                 submit="Cancel this order"
-                confirm={`Cancel order ${order.id} for ${order.customer.name}? This cannot be undone.`}
+                danger
+                confirm={{
+                  title: `Cancel order ${order.id}?`,
+                  body: `${order.customer.name} will be told it is cancelled. This cannot be undone. Refund any payment yourself.`,
+                  confirm: 'Cancel order',
+                  danger: true,
+                }}
                 action={cancel.bind(null, order.id, order.status)}
               />
             )}
           </section>
 
           <section className="card stack" aria-labelledby="courier-title">
-            <h2 id="courier-title">Delivery option</h2>
+            <SectionHead id="courier-title" title="Delivery option" info="How the parcel travels: Porter for Bengaluru addresses, India Post for anywhere in India. The customer picked one; you can change it here." />
             {canChangeCourier(order.status) ? (
               <CourierForm
                 order={{ area: order.area, slot: order.slot, lines: order.lines, delivery }}
@@ -192,7 +216,7 @@ export default async function OrderPage({ params }: PageProps<'/orders/[number]'
 
           {delivery.courier && order.status !== 'cancelled' && (
             <section className="card stack" aria-labelledby="tracking-title">
-              <h2 id="tracking-title">Tracking</h2>
+              <SectionHead id="tracking-title" title="Tracking" info="Paste the Porter link or the India Post consignment number. The customer sees it on their order page." />
               <p className="muted">
                 {delivery.courier === 'porter'
                   ? 'Book in the Porter app, then paste the tracking link here.'
@@ -202,15 +226,12 @@ export default async function OrderPage({ params }: PageProps<'/orders/[number]'
                 key={delivery.courier} className="stack" primary submit="Save tracking"
                 action={saveTracking.bind(null, order.id)}
               >
-                <div className="field">
-                  <label htmlFor="tracking">
-                    {delivery.courier === 'porter' ? 'Porter tracking link' : 'India Post consignment number'}
-                  </label>
+                <Field name="tracking" label={delivery.courier === 'porter' ? 'Porter tracking link' : 'India Post consignment number'}>
                   <input
                     id="tracking" name="tracking" className="input" autoComplete="off"
                     defaultValue={delivery.courier === 'porter' ? delivery.trackingUrl : delivery.consignmentNumber}
                   />
-                </div>
+                </Field>
               </ActionForm>
             </section>
           )}

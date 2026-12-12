@@ -66,7 +66,7 @@ export async function verify(number: string): Promise<FormState> {
   const state = await attempt(async () => {
     const { order, changed } = await verifyPayment(number, admin.email)
     if (changed) await queueEmail(confirmation(number, admin.email, order, order.trackingToken))
-  }, 'Payment verified. The email is being sent: refresh to see the result in History.')
+  }, 'Payment verified. The customer’s email is on its way; History updates by itself.')
   revalidatePath('/', 'layout')
   return state
 }

@@ -38,3 +38,9 @@ export const WhatsAppIcon = (p: IconProps) => (
     <path d="M9 8.5c.3 3 3.2 6 6.500 6.5l.8-1.6-2.2-1.1-1 1c-1.200-.5-2.200-1.500-2.7-2.7l1-1-1-2.200z" />
   </Icon>
 )
+export const TruckIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3 6.5h11v9.5H3zM14 9.5h3.8l3.2 3.4v3.1h-7" />
+    <circle cx="7" cy="17.5" r="1.8" /><circle cx="17.5" cy="17.5" r="1.8" />
+  </Icon>
+)

@@ -5,12 +5,12 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { z } from 'zod'
 import {
-  INDIAN_STATES, addressShape, fieldErrors, availableDates, areaFor, checkoutSchema, composeAddress, computeTotals, deliveryArea,
+  COUNTRY, INDIAN_STATES, addressShape, fieldErrors, availableDates, areaFor, checkoutSchema, composeAddress, computeTotals, deliveryArea,
   formatDeliveryDate, formatMoney, formatSlot, longestLeadTime, normalisePhone, pricingFor, unpostableNames, whatsappUrl, type DeliveryArea,
   type DeliveryMethod,
 } from '@crumbini/core'
 import { Art, EmptyState, OrderTotals } from '@crumbini/ui'
-import { locateAddress, placeOrder, quoteOrder, uploadProof, type QuoteResult } from '@/lib/actions'
+import { locateAddress, lookupPincode, placeOrder, quoteOrder, uploadProof, type QuoteResult } from '@/lib/actions'
 import { rememberOrder } from '@/lib/order-history'
 import { forgetPendingOrder, keyForOrder } from '@/lib/pending-order'
 import { useBagStore, useDraftStore, type CheckoutDraft } from '@/lib/stores'
@@ -35,12 +35,58 @@ const areaOf = (pincode: string, method: DeliveryMethod): DeliveryArea =>
 
 const PROOF_PIXELS = 1600
 
+/** A reading this close is good enough to stop waiting for a better one. */
+const GOOD_FIX_METRES = 30
+/** Beyond this the phone only knows roughly where it is, often because Precise Location is off. */
+const ROUGH_FIX_METRES = 150
+/** iPhones often answer first from a cached or Wi-Fi position, then improve within a few seconds. */
+const LOCATE_FOR_MS = 12_000
+
+interface Fix { lat: number; lng: number; accuracy: number }
+
+/**
+ * Watches the device's position for a few seconds and keeps the most accurate reading,
+ * rather than taking the first answer, which on iOS can be hundreds of metres out.
+ */
+function bestPosition(): Promise<Fix> {
+  return new Promise((resolve, reject) => {
+    let best: Fix | null = null
+    let watch = 0
+    const finish = () => {
+      navigator.geolocation.clearWatch(watch)
+      window.clearTimeout(timer)
+      if (best) resolve(best)
+      else reject(new Error('timeout'))
+    }
+    const timer = window.setTimeout(finish, LOCATE_FOR_MS)
+    watch = navigator.geolocation.watchPosition(
+      ({ coords }) => {
+        if (!best || coords.accuracy < best.accuracy) {
+          best = { lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy }
+        }
+        if (coords.accuracy <= GOOD_FIX_METRES) finish()
+      },
+      (error) => {
+        // A timeout here only means no newer reading yet; keep what we have.
+        if (error.code === error.TIMEOUT && best) return
+        navigator.geolocation.clearWatch(watch)
+        window.clearTimeout(timer)
+        if (best) resolve(best)
+        else reject(error)
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: LOCATE_FOR_MS },
+    )
+  })
+}
+
+const isApple = () => /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document
+
 /** On phones the checkout is shown one step at a time. Matches the CSS breakpoint. */
 const PHONE = '(max-width: 700px)'
 const STEPS = ['Contact', 'Address', 'Delivery', 'Review', 'Payment'] as const
 const STEP_FIELDS = [
   ['name', 'phone', 'email'],
-  ['pincode', 'house', 'building', 'street', 'area', 'landmark', 'city', 'state'],
+  ['house', 'street', 'landmark', 'city', 'district', 'state', 'pincode'],
   ['date', 'slotId', 'note'],
 ]
 const stepUrl = (step: number) => (step === 1 ? '/checkout' : `/checkout?step=${step}`)
@@ -100,7 +146,7 @@ export function CheckoutForm() {
     address: composeAddress(draft),
     state: INDIAN_STATES.includes(draft.state)
       ? draft.state
-      : hasPincode(draft.pincode) && bengaluru && method === 'india_post' ? 'Karnataka' : '',
+      : hasPincode(draft.pincode) && bengaluru ? 'Karnataka' : '',
     date: dates.includes(draft.date) ? draft.date : dates[0] ?? '',
     slotId: settings.slots.some((s) => s.id === draft.slotId) ? draft.slotId : settings.slots[0]?.id ?? '',
     payment: 'upi',
@@ -131,14 +177,47 @@ export function CheckoutForm() {
   })
   const addressComplete =
     hasPincode(values.pincode) && addressSchema.safeParse(values).success && values.city.trim().length >= 2 &&
-    (method !== 'india_post' || values.state.trim().length >= 2) && (method !== 'porter' || pin !== null)
+    values.district.trim().length >= 2 && values.state.trim().length >= 2 && (method !== 'porter' || pin !== null)
+
+  // A whole pincode fills in the district and state (and city, if empty). Only boxes that are
+  // empty, or that we filled ourselves for an earlier pincode, are changed.
+  const filled = useRef<Partial<Record<'district' | 'state' | 'city', string>>>({})
+  const [pinLookup, setPinLookup] = useState<'idle' | 'busy' | 'filled'>('idle')
+  const lookedUp = useRef('')
+  const typedPincode = values.pincode.trim()
+  useEffect(() => {
+    if (!hydrated || !hasPincode(typedPincode) || lookedUp.current === typedPincode) return
+    lookedUp.current = typedPincode
+    let stale = false
+    setPinLookup('busy')
+    void lookupPincode(typedPincode).then((info) => {
+      if (stale) return
+      if (!info.found) return setPinLookup('idle')
+      const now = useDraftStore.getState().draft
+      const patch: Partial<CheckoutDraft> = {}
+      const take = (key: 'district' | 'state' | 'city', value: string) => {
+        if (!value) return
+        if (!now[key].trim() || now[key] === filled.current[key]) {
+          patch[key] = value
+          filled.current[key] = value
+        }
+      }
+      const state = INDIAN_STATES.find((s) => s.toLowerCase() === info.state.toLowerCase())
+      take('district', info.district)
+      if (state) take('state', state)
+      if (deliveryArea(typedPincode) === 'local') take('city', 'Bengaluru')
+      update(patch)
+      setPinLookup('filled')
+    })
+    return () => { stale = true }
+  }, [hydrated, typedPincode, update])
 
   // Finding the address on the map is only a first guess; the customer moves the pin to the door.
   const [locating, setLocating] = useState<'search' | 'device' | null>(null)
   const [mapNote, setMapNote] = useState('')
   // The flat number only confuses the map search, so it is left out.
-  const searchText = [values.street, values.area].map((v) => v.trim()).filter(Boolean).join(', ')
-  const canFind = hasPincode(values.pincode) && values.street.trim().length >= 3 && values.area.trim().length >= 3
+  const searchText = values.street.trim()
+  const canFind = hasPincode(values.pincode) && values.street.trim().length >= 3
   async function findOnMap() {
     setLocating('search')
     setMapNote('')
@@ -153,25 +232,35 @@ export function CheckoutForm() {
       ? 'We only found your pincode area. Drag the pin to your door.'
       : 'Check the pin and drag it to your door if it is off.')
   }
-  function useMyLocation() {
+  async function useMyLocation() {
     setMapNote('')
     if (!navigator.geolocation) {
       setMapNote('Your browser cannot share your location. Tap the map instead.')
       return
     }
     setLocating('device')
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setLocating(null)
-        update({ lat: position.coords.latitude, lng: position.coords.longitude })
-        setMapNote('Check the pin and drag it to your door if it is off.')
-      },
-      () => {
-        setLocating(null)
-        setMapNote('We could not get your location. Tap the map to place the pin.')
-      },
-      { enableHighAccuracy: true, timeout: 10_000 },
-    )
+    setMapNote('Finding you… this can take a few seconds.')
+    try {
+      const fix = await bestPosition()
+      update({ lat: fix.lat, lng: fix.lng })
+      const metres = Math.round(fix.accuracy)
+      if (fix.accuracy > ROUGH_FIX_METRES) {
+        setMapNote(
+          `Your phone only shared a rough location (within about ${metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${metres} m`}), ` +
+          'so please drag the pin to your door.' +
+          (isApple() ? ' On iPhone, turn on Settings › Privacy & Security › Location Services › Safari Websites › Precise Location for a better fix.' : ''),
+        )
+      } else {
+        setMapNote(`Found you to within about ${metres} m. Drag the pin to your door if it is off.`)
+      }
+    } catch (error) {
+      const denied = (error as GeolocationPositionError | undefined)?.code === 1
+      setMapNote(denied
+        ? `Location access is turned off for this site.${isApple() ? ' On iPhone, allow it in Settings › Privacy & Security › Location Services › Safari Websites.' : ''} You can tap the map instead.`
+        : 'We could not get your location. Tap the map to place the pin.')
+    } finally {
+      setLocating(null)
+    }
   }
   const [asked, setAsked] = useState<string | null>(null)
   // The address that was priced no longer matches what is typed.
@@ -261,7 +350,7 @@ export function CheckoutForm() {
   }
 
   type TextKey =
-    'name' | 'phone' | 'email' | 'house' | 'building' | 'street' | 'area' | 'landmark' | 'city' | 'pincode' | 'note'
+    'name' | 'phone' | 'email' | 'house' | 'street' | 'landmark' | 'city' | 'district' | 'pincode' | 'note'
   const text = (key: TextKey) => ({
     ...fieldProps(key, errors[key]),
     value: values[key],
@@ -270,10 +359,6 @@ export function CheckoutForm() {
       if (key === 'pincode' && value !== values.pincode) {
         // A pin set for another pincode would be wrong for this one.
         if (values.lat !== null) update({ lat: null, lng: null })
-        if (!values.city && hasPincode(value) && deliveryArea(value) === 'local') {
-          update({ city: 'Bengaluru' })
-          onChange({ ...values, pincode: value, city: 'Bengaluru' }, 'city')
-        }
       }
       set(key, value)
     },
@@ -423,40 +508,47 @@ export function CheckoutForm() {
           </fieldset>
 
           <fieldset className="card checkout-block" data-panel="2">
-            <legend className="checkout-legend"><span>2</span> Delivery address</legend>
+            <legend className="checkout-legend"><span>2</span> Address details</legend>
             <div className="form-grid">
-              <Field id="pincode" label="Pincode" error={errors.pincode}>
-                <input className="input" inputMode="numeric" autoComplete="postal-code" maxLength={6} required {...text('pincode')} />
+              <Field id="house" label="Full address / house no. / flat no." error={errors.house} required className="span-2">
+                <input
+                  className="input" autoComplete="address-line1" maxLength={120} required
+                  placeholder="e.g. Flat 4B, Rose Apartments" {...text('house')}
+                />
               </Field>
-              <Field id="house" label="Flat / house number" error={errors.house}>
-                <input className="input" autoComplete="address-line1" maxLength={30} required {...text('house')} />
+              <Field id="street" label="Street / road / area" error={errors.street} required className="span-2">
+                <input
+                  className="input" autoComplete="address-line2" maxLength={100} required
+                  placeholder="e.g. 17th Main Road, J. P. Nagar" {...text('street')}
+                />
               </Field>
-              <Field id="building" label="Building / apartment (optional)" error={errors.building} className="span-2">
-                <input className="input" autoComplete="off" maxLength={50} {...text('building')} />
+              <Field id="landmark" label="Landmark" error={errors.landmark} className="span-2">
+                <input className="input" autoComplete="off" maxLength={60} placeholder="e.g. near Thirumala Temple" {...text('landmark')} />
               </Field>
-              <Field id="street" label="Street / road" error={errors.street} className="span-2">
-                <input className="input" autoComplete="address-line2" maxLength={80} required {...text('street')} />
-              </Field>
-              <Field id="area" label="Area / locality" error={errors.area}>
-                <input className="input" autoComplete="address-level3" maxLength={60} required {...text('area')} />
-              </Field>
-              <Field id="landmark" label="Landmark (optional)" error={errors.landmark}>
-                <input className="input" autoComplete="off" maxLength={60} {...text('landmark')} />
-              </Field>
-              <Field id="city" label="City" error={errors.city}>
+              <Field id="city" label="City / town" error={errors.city} required>
                 <input className="input" autoComplete="address-level2" maxLength={60} required {...text('city')} />
               </Field>
-              {method === 'india_post' && (
-                <Field id="state" label="State" error={errors.state}>
-                  <select
-                    className="select" autoComplete="address-level1" required {...fieldProps('state', errors.state)}
-                    value={values.state} onChange={(e) => set('state', e.target.value)} onBlur={() => onBlur(values, 'state')}
-                  >
-                    <option value="">Choose a state</option>
-                    {INDIAN_STATES.map((state) => <option key={state}>{state}</option>)}
-                  </select>
-                </Field>
-              )}
+              <Field id="district" label="District" error={errors.district} required>
+                <input className="input" autoComplete="off" maxLength={60} required {...text('district')} />
+              </Field>
+              <Field id="state" label="State" error={errors.state} required>
+                <select
+                  className="select" autoComplete="address-level1" required {...fieldProps('state', errors.state)}
+                  value={values.state} onChange={(e) => set('state', e.target.value)} onBlur={() => onBlur(values, 'state')}
+                >
+                  <option value="">Choose a state</option>
+                  {INDIAN_STATES.map((state) => <option key={state}>{state}</option>)}
+                </select>
+              </Field>
+              <Field
+                id="pincode" label="PIN code" error={errors.pincode} required
+                hint={pinLookup === 'busy' ? 'Looking up your PIN code…' : pinLookup === 'filled' ? 'We filled in your district and state from it.' : undefined}
+              >
+                <input className="input" inputMode="numeric" autoComplete="postal-code" maxLength={6} required {...text('pincode')} />
+              </Field>
+              <Field id="country" label="Country" required className="span-2">
+                <input className="input" value={COUNTRY} readOnly aria-readonly="true" autoComplete="country-name" />
+              </Field>
             </div>
           </fieldset>
 
@@ -491,7 +583,7 @@ export function CheckoutForm() {
                       {locating === 'search' && <Spinner />}
                       Find my address
                     </button>
-                    <button type="button" className="btn btn-sm" disabled={locating !== null} onClick={useMyLocation}>
+                    <button type="button" className="btn btn-sm" disabled={locating !== null} onClick={() => void useMyLocation()}>
                       {locating === 'device' && <Spinner />}
                       Use my location
                     </button>
@@ -562,7 +654,7 @@ export function CheckoutForm() {
                 </button>
                 {!addressComplete && (
                   <p className="field-hint">
-                    Fill in your address above{method === 'india_post' ? ', including the state,' : ' and pin your door on the map'} and we will work out the delivery fee.
+                    Fill in your address above{method === 'india_post' ? '' : ' and pin your door on the map'} and we will work out the delivery fee.
                   </p>
                 )}
                 {addressComplete && outdated && !quoting && (

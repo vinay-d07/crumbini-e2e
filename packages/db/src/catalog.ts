@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import type { ArtName, Category, Product, ProductOption, Tone } from '@crumbini/core'
+import { EGG_GROUP_ID, eggOption, eggTypeOf, type ArtName, type Category, type Product, type ProductOption, type Tone } from '@crumbini/core'
 import { collections, type CategoryDoc, type ProductDoc } from './collections'
 import { InputError, isDuplicate, parseInput } from './errors'
 
@@ -55,7 +55,11 @@ export const productInputSchema = z.object({
   weightGrams: z.number('Enter the weight in grams.').int().min(1).max(30_000).default(500),
   isBestseller: z.boolean(),
   isNew: z.boolean(),
-  isEggless: z.boolean(),
+  /** Older callers send only "isEggless"; "eggType" wins when both are given. */
+  isEggless: z.boolean().optional(),
+  eggType: z.enum(['egg', 'eggless', 'both']).optional(),
+  /** Paise added for the eggless version when the customer chooses. */
+  egglessExtra: z.number('Enter the eggless extra in rupees, such as 50 or 0.').int().min(0).max(MAX_PRICE).default(0),
   inStock: z.boolean(),
   postable: z.boolean(),
   vehicle: z.enum(['bike', 'car']),
@@ -79,7 +83,7 @@ export const categoryInputSchema = z.object({
 export type CategoryInput = z.input<typeof categoryInputSchema>
 
 /** Keeps existing ids, so saved bags still match, and makes ids for new entries. */
-function withIds(options: z.output<typeof optionSchema>[]): ProductOption[] {
+function withIds(options: z.output<typeof optionSchema>[], reserved: readonly string[] = []): ProductOption[] {
   const unique = (wanted: string, taken: Set<string>) => {
     const base = wanted || 'choice'
     let id = base
@@ -87,7 +91,7 @@ function withIds(options: z.output<typeof optionSchema>[]): ProductOption[] {
     taken.add(id)
     return id
   }
-  const groupIds = new Set<string>()
+  const groupIds = new Set<string>(reserved)
   return options.map((group) => {
     const choiceIds = new Set<string>()
     return {
@@ -103,8 +107,12 @@ function withIds(options: z.output<typeof optionSchema>[]): ProductOption[] {
 }
 
 async function readProduct(input: unknown) {
-  const data = parseInput(productInputSchema, input)
-  const options = withIds(data.options)
+  const { egglessExtra, ...data } = parseInput(productInputSchema, input)
+  const eggType = data.eggType ?? (data.isEggless ? 'eggless' : 'egg')
+  // The egg choice group is built here from the setting, never typed in by hand.
+  const own = withIds(data.options.filter((group) => group.id !== EGG_GROUP_ID), [EGG_GROUP_ID])
+  const options = eggType === 'both' ? [eggOption(egglessExtra), ...own] : own
+  if (options.length > 5) throw new InputError('Use at most 5 option groups.', { options: 'Use at most 5 option groups.' })
   // The cheapest combination of choices must still cost something.
   const lowest = options.reduce(
     (sum, group) => sum + Math.min(...group.choices.map((c) => c.priceDelta)),
@@ -119,14 +127,14 @@ async function readProduct(input: unknown) {
   if (!(await categories.findOne({ _id: data.category }))) {
     throw new InputError('Choose a category.', { category: 'Choose a category.' })
   }
-  return { ...data, options }
+  return { ...data, eggType, isEggless: eggType === 'eggless', options }
 }
 
 export function toProduct(doc: ProductDoc): Product {
   const {
     _id, photoId, sortOrder: _sort, archived: _archived, createdAt: _created, updatedAt: _updated, ...rest
   } = doc
-  return { id: _id, ...rest, ...(photoId ? { photo: `/photos/${photoId}` } : {}) }
+  return { id: _id, ...rest, eggType: eggTypeOf(rest), ...(photoId ? { photo: `/photos/${photoId}` } : {}) }
 }
 
 export function toCategory({ _id, name, blurb, art, tone }: CategoryDoc): Category {

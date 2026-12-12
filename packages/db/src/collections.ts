@@ -55,7 +55,9 @@ export type SettingsDoc = Partial<Pick<
   StoreSettings, 'shop' | 'storeClosed' | 'localDelivery' | 'indiaPost' | 'freeDeliveryAbove'
 >> & { _id: 'main'; outstationFreeAbove?: number; updatedAt: Date }
 
-export type CouponDoc = Omit<Coupon, 'code' | 'expiresAt'> & {
+export type CouponDoc = Omit<Coupon, 'code' | 'expiresAt' | 'amount'> & {
+  /** Missing on coupons saved before flat ones existed. */
+  amount?: number
   /** The code itself. */
   _id: string
   expiresAt: Date | null

@@ -165,3 +165,15 @@ export async function locateAddress(address: string, city: string, pincode: stri
     return { ok: false }
   }
 }
+
+export type PincodeResult = { found: true; state: string; district: string } | { found: false }
+
+/** District and state of a pincode, for filling in the address. Never throws. */
+export async function lookupPincode(pincode: string): Promise<PincodeResult> {
+  try {
+    return await send<PincodeResult>('/pincode', { pincode })
+  } catch (error) {
+    console.error('Pincode lookup failed:', error instanceof Error ? error.message : error)
+    return { found: false }
+  }
+}

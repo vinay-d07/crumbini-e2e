@@ -4,21 +4,22 @@ import { z } from 'zod'
 const part = (max: number) => z.string().trim().max(max, `Keep this under ${max} characters.`)
 const required = (min: number, max: number, message: string) => part(max).min(min, message)
 
-/** The limits add up to less than the 300 characters the order allows. */
+/** The limits add up to less than the 300 characters the order allows. City, district, state and pincode are checked with the order. */
 export const addressShape = {
-  house: required(1, 30, 'Add your flat or house number.'),
-  building: part(50),
-  street: required(3, 80, 'Add your street or road.'),
-  area: required(3, 60, 'Add your area or locality.'),
+  house: required(1, 120, 'Add your full address, or your house or flat number.'),
+  street: required(3, 100, 'Add your street, road or area.'),
   landmark: part(60),
 }
 
 export type AddressParts = Record<keyof typeof addressShape, string>
 
-/** The area goes last, because the map search leans on the end of the address. */
-export function composeAddress({ house, building, street, landmark, area }: AddressParts): string {
+/** Orders only go to addresses in India. */
+export const COUNTRY = 'India'
+
+/** The street and area go last, because the map search leans on the end of the address. */
+export function composeAddress({ house, street, landmark }: AddressParts): string {
   const near = landmark.trim().replace(/^near\s+/i, '')
-  return [house, building, street, near && `Near ${near}`, area]
+  return [house, near && `Near ${near}`, street]
     .map((value) => value.trim())
     .filter(Boolean)
     .join(', ')

@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import { getStoreSettings } from '@crumbini/db'
 import { ActionForm } from '@/components/ActionForm'
+import { Field } from '@/components/Field'
+import { PageHead, SectionHead } from '@/components/Heads'
 import { requireAdmin } from '@/lib/auth'
 import { saveClosed, saveDelivery, saveIndiaPost } from './actions'
 
@@ -8,13 +10,18 @@ export const metadata: Metadata = { title: 'Settings' }
 
 const rupees = (paise: number) => (paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2))
 
-function Num({ name, label, value, hint }: { name: string; label: string; value: string | number; hint?: string }) {
+function Num({ name, label, value, hint, field }: {
+  name: string
+  label: string
+  value: string | number
+  hint?: string
+  /** The name the server's messages use, when it differs from the box's name. */
+  field?: string
+}) {
   return (
-    <div className="field">
-      <label htmlFor={name}>{label}</label>
+    <Field name={field ?? name} id={name} label={label} hint={hint}>
       <input id={name} name={name} className="input" inputMode="decimal" defaultValue={String(value)} />
-      {hint && <span className="field-hint">{hint}</span>}
-    </div>
+    </Field>
   )
 }
 
@@ -32,27 +39,28 @@ export default async function SettingsPage() {
 
   return (
     <>
-      <div className="page-head"><h1>Settings</h1></div>
+      <PageHead title="Settings" info="How the shop works: whether it is open, what delivery costs, and where the kitchen is. Changes apply to the shop straight away." />
       <div className="stack">
         <section className="card stack" aria-labelledby="closed-title">
-          <h2 id="closed-title">Shop open or closed</h2>
-          <p className="muted">When closed, customers can still browse but cannot add to the bag or order. The message is shown on every page.</p>
+          <SectionHead id="closed-title" title="Shop open or closed" info="Close the shop for holidays or when you are fully booked. Customers can still browse, but cannot order. Your message shows on every page." />
+          <p className="lead-text">
+            Right now the shop is{' '}
+            {s.storeClosed.closed ? <span className="tag tag-alert">Closed</span> : <span className="tag tag-good">Open</span>}
+          </p>
           <ActionForm className="stack" primary submit="Save" action={saveClosed}>
             <label className="check">
               <input type="checkbox" name="closed" defaultChecked={s.storeClosed.closed} />
               Shop is closed
             </label>
-            <div className="field">
-              <label htmlFor="message">Message for customers</label>
+            <Field name="message" label="Message for customers" hint="For example: “Bringing you new cakes. We will be back soon!”">
               <input id="message" name="message" className="input" maxLength={200} defaultValue={s.storeClosed.message} />
-              <span className="field-hint">For example: “Bringing you new cakes. We will be back soon!”</span>
-            </div>
+            </Field>
           </ActionForm>
         </section>
 
         <section className="card stack" aria-labelledby="delivery-title">
-          <h2 id="delivery-title">Bengaluru delivery (Porter)</h2>
-          <p className="muted">
+          <SectionHead id="delivery-title" title="Bengaluru delivery (Porter)" info="The fee customers pay for Porter delivery. It is worked out from the distance between the shop pin below and the pin the customer drops on the map." />
+          <p className="lead-text">
             Fee = base fee for the first few km, then a rate for every extra km. Distance is a straight line from the
             shop to the address, multiplied by the road factor to approximate the road.
           </p>
@@ -67,13 +75,18 @@ export default async function SettingsPage() {
               <Num name="outstationFreeAbove" label="Free India Post above (₹)" value={rupees(s.outstation.freeDeliveryAbove)} />
               <Num name="shopLat" label="Shop latitude" value={shop.lat} hint="From Google Maps: right-click the shop, copy the first number." />
               <Num name="shopLng" label="Shop longitude" value={shop.lng} hint="The second number." />
+              <p className="wide field-hint">
+                <a className="text-link" href={`https://www.google.com/maps?q=${shop.lat},${shop.lng}`} target="_blank" rel="noreferrer noopener">
+                  Check the shop pin on Google Maps
+                </a>
+              </p>
             </div>
           </ActionForm>
         </section>
 
         <section className="card stack" aria-labelledby="post-title">
-          <h2 id="post-title">India Post rates</h2>
-          <p className="muted">
+          <SectionHead id="post-title" title="India Post rates" info="The postage customers pay for India Post. It depends on how far the parcel goes and how heavy it is (set each product’s posting weight on the product)." />
+          <p className="lead-text">
             The price depends on how far the parcel travels (straight-line km from the shop to the pincode) and its
             weight. Each parcel takes the first weight band it fits. Beyond the last band, the extra rate is added for
             every 500 g. These start as estimates: check them against the post office.

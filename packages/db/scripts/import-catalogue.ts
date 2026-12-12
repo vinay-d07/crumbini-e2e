@@ -87,7 +87,9 @@ try {
 
     const body = parts.slice(1, -1).join(' ')
     const cleaned = body.replace(OPTION_NOTE, '').replace(/\s{2,}/g, ' ').replace(/^[\s.,]+/, '').trim()
-    const eggless = /eggless/i.test(cleaned)
+    // "For Eggless +50rs" means it can be baked either way, eggless for ₹50 more.
+    const egglessNote = /For\s+Eggless\s*\+\s*(\d+)\s*rs/i.exec(body)
+    const eggless = !egglessNote && /eggless/i.test(cleaned)
     const short = (cleaned.split(/(?<=\.)\s/)[0] || `${name}, freshly baked by Ms. Crumbini.`).slice(0, 160)
     const category = categoryFor(name)
     const doc = categories.get(category)
@@ -106,7 +108,9 @@ try {
         allergens: [...(eggless ? [] : ['egg']), 'gluten', 'dairy', ...(nuts ? ['nuts'] : [])],
         weight: weightOf(name, cleaned),
         weightGrams: 500,
-        isBestseller: false, isNew: false, isEggless: eggless, inStock: true,
+        isBestseller: false, isNew: false, inStock: true,
+        eggType: egglessNote ? 'both' : eggless ? 'eggless' : 'egg',
+        egglessExtra: egglessNote ? Number(egglessNote[1]) * 100 : 0,
         postable: false, vehicle: 'bike', leadTimeDays: 0,
         sortOrder: (items.length + 1) * 10,
         options: [CHOCOLATE],

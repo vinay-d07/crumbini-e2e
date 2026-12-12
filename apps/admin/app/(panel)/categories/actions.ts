@@ -25,10 +25,10 @@ async function run(work: () => Promise<unknown>, done: string): Promise<FormStat
 export async function saveCategory(id: string | null, _previous: FormState, data: FormData): Promise<FormState> {
   return run(
     () => (id ? updateCategory(id, readForm(data)) : createCategory(readForm(data))),
-    id ? 'Saved.' : 'Category added.',
+    id ? `${text(data, 'name').trim()} saved.` : `${text(data, 'name').trim()} added.`,
   )
 }
 
-export async function changeCategoryArchived(id: string, archived: boolean): Promise<FormState> {
-  return run(() => setCategoryArchived(id, archived), '')
+export async function changeCategoryArchived(id: string, name: string, archived: boolean): Promise<FormState> {
+  return run(() => setCategoryArchived(id, archived), archived ? `${name} archived.` : `${name} is back on the menu.`)
 }

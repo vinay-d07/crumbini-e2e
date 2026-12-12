@@ -7,19 +7,24 @@ export const couponInputSchema = z.object({
   code: z.string().transform(normaliseCouponCode).pipe(
     z.string().regex(/^[A-Z0-9_-]{3,24}$/, 'Use 3 to 24 letters or digits for the code.'),
   ),
-  kind: z.enum(['percent', 'free_delivery']),
-  percent: z.number().int().min(0).max(100),
+  kind: z.enum(['percent', 'flat', 'free_delivery']),
+  percent: z.number('Enter a whole percentage, such as 10.').int().min(0).max(100),
+  /** Paise, for flat coupons. */
+  amount: z.number('Enter the amount in rupees, such as 100.').int().min(0).max(100_000_00).default(0),
   maxDiscount: z.number().int().min(0).max(100_000_00),
   minOrder: z.number().int().min(0).max(100_000_00),
   expiresAt: z.string().refine((v) => v === '' || !Number.isNaN(Date.parse(v)), 'Enter a valid date.'),
   usageLimit: z.number('Enter a whole number.').int().min(0).max(1_000_000),
   oncePerCustomer: z.boolean(),
   active: z.boolean(),
-}).refine((c) => c.kind !== 'percent' || c.percent >= 1, { message: 'A percent coupon needs a percentage.', path: ['percent'] })
+})
+  .refine((c) => c.kind !== 'percent' || c.percent >= 1, { message: 'A percent coupon needs a percentage.', path: ['percent'] })
+  .refine((c) => c.kind !== 'flat' || c.amount >= 100, { message: 'Enter how many rupees it takes off.', path: ['amount'] })
 
 export function toCoupon(doc: CouponDoc): Coupon {
   const { _id, createdAt: _created, expiresAt, ...rest } = doc
-  return { code: _id, expiresAt: expiresAt ? expiresAt.toISOString() : null, ...rest }
+  // Coupons saved before flat ones existed have no amount.
+  return { code: _id, expiresAt: expiresAt ? expiresAt.toISOString() : null, ...rest, amount: rest.amount ?? 0 }
 }
 
 export async function listCoupons(): Promise<Coupon[]> {
@@ -44,7 +49,7 @@ export async function createCoupon(input: unknown): Promise<void> {
   try {
     await coupons.insertOne({
       _id: data.code, kind: data.kind, percent: data.kind === 'percent' ? data.percent : 0,
-      maxDiscount: data.maxDiscount, minOrder: data.minOrder, expiresAt: expiry(data.expiresAt),
+      amount: data.kind === 'flat' ? data.amount : 0, maxDiscount: data.kind === 'percent' ? data.maxDiscount : 0, minOrder: data.minOrder, expiresAt: expiry(data.expiresAt),
       usageLimit: data.usageLimit, usedCount: 0, oncePerCustomer: data.oncePerCustomer, active: data.active,
       createdAt: new Date(),
     })
@@ -59,7 +64,8 @@ export async function updateCoupon(code: string, input: unknown): Promise<void> 
   const { coupons } = await collections()
   const result = await coupons.updateOne({ _id: code }, {
     $set: {
-      kind: data.kind, percent: data.kind === 'percent' ? data.percent : 0, maxDiscount: data.maxDiscount,
+      kind: data.kind, percent: data.kind === 'percent' ? data.percent : 0,
+      amount: data.kind === 'flat' ? data.amount : 0, maxDiscount: data.kind === 'percent' ? data.maxDiscount : 0,
       minOrder: data.minOrder, expiresAt: expiry(data.expiresAt), usageLimit: data.usageLimit,
       oncePerCustomer: data.oncePerCustomer, active: data.active,
     },
