@@ -10,7 +10,7 @@ import {
   createProduct, ensureIndexes, findOrderToken, getAdminOrder, getDb, getMenu, getOrderByToken,
   getOrdersByTokens, quoteOrder, getPhoto, getProductDoc, getSessionAdmin, listEnquiries, listSubscribers, logIn, logOut,
   placeOrder, saveEnquiry, saveOwner, savePhoto, seedCatalog, setCourier, setProductArchived,
-  setProductInStock, setTracking, updateProduct, type ProductInput,
+  setProductInStock, setTracking, updateProduct, deleteProduct, setProductPhoto, createHamper, type ProductInput,
 } from '../src'
 
 let server: MongoMemoryServer
@@ -150,6 +150,27 @@ describe('catalogue', () => {
     // A hand-made group called "Egg" never takes the reserved id.
     const other = await createProduct({ ...input, eggType: 'both', options: [{ name: 'Egg', choices: [{ label: 'Yes', priceDelta: 0 }] }] })
     expect((await getProductDoc(other))!.options.map((g) => g.id)).toEqual(['egg', 'egg-2'])
+  })
+  it('deletes a product for good, but not one inside a hamper', async () => {
+    const photoId = await savePhoto(Buffer.from('only mine'), 'image/webp')
+    await setProductPhoto('p1', photoId)
+    const order = await place({ productId: 'p1' })
+    expect(await deleteProduct('p1')).toBeTruthy()
+    expect(await getProductDoc('p1')).toBeNull()
+    expect(await getPhoto(photoId)).toBeNull()
+    // The old order keeps its own copy of the product.
+    expect((await getOrderByToken(order.token))!.lines[0]!.productId).toBe('p1')
+    // The sample menu does not bring it back.
+    await seedCatalog()
+    expect(await getProductDoc('p1')).toBeNull()
+    await expect(deleteProduct('p1')).rejects.toThrow('no longer exists')
+
+    const { products } = await getMenu()
+    await createHamper({
+      name: 'Box', shortDescription: 's', description: 'd', items: [{ productId: products[0]!.id, quantity: 1 }],
+      price: null, discountPercent: 0, inStock: true, sortOrder: 1, art: 'wink', tone: 'pink',
+    })
+    await expect(deleteProduct(products[0]!.id)).rejects.toThrow('is in the Box hamper')
   })
   it('refuses a duplicate category', async () => {
     await expect(createCategory({ name: 'Cookies', blurb: 'x', art: 'wink', tone: 'pink', sortOrder: 1 }))

@@ -198,10 +198,38 @@ async function patchProduct(
   if (result.matchedCount === 0) throw new InputError('That product no longer exists.')
 }
 
-/** Products are archived, never deleted, so past orders keep making sense. */
+/** Archiving takes a product off the menu but keeps it, so it can come back. */
 export const setProductArchived = (id: string, archived: boolean) => patchProduct(id, { archived })
 export const setProductInStock = (id: string, inStock: boolean) => patchProduct(id, { inStock })
 export const setProductPhoto = (id: string, photoId: string | null) => patchProduct(id, { photoId })
+
+/**
+ * Removes a product for good and returns its name. Past orders are unaffected:
+ * each order keeps its own copy of the name, choices and price. A product that
+ * is inside a hamper cannot be deleted, as the hamper would silently change.
+ */
+export async function deleteProduct(id: string): Promise<string> {
+  const { products, hampers, photos } = await collections()
+  const doc = await products.findOne({ _id: id })
+  if (!doc) throw new InputError('That product no longer exists.')
+  const inside = await hampers.find({ 'items.productId': id }, { projection: { name: 1 } }).toArray()
+  if (inside.length > 0) {
+    const names = inside.map((h) => h.name)
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+    throw new InputError(
+      `${doc.name} is in the ${list} ${names.length === 1 ? 'hamper' : 'hampers'}. Take it out of ${names.length === 1 ? 'that hamper' : 'those hampers'} first, or archive it instead.`,
+    )
+  }
+  await products.deleteOne({ _id: id })
+  // Photos are stored by their contents, so another product or hamper may share this one.
+  if (doc.photoId) {
+    const photoId = doc.photoId
+    const shared = (await products.findOne({ photoId }, { projection: { _id: 1 } }))
+      ?? (await hampers.findOne({ photoId }, { projection: { _id: 1 } }))
+    if (!shared) await photos.deleteOne({ _id: photoId })
+  }
+  return doc.name
+}
 
 export async function createCategory(input: unknown): Promise<string> {
   const data = parseInput(categoryInputSchema, input)

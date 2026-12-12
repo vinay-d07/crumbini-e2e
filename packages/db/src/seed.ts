@@ -2,8 +2,9 @@ import { collections } from './collections'
 import { categories, products } from './seed-data'
 
 /**
- * Loads the sample catalogue (SRS Appendix B). Only missing entries are added,
- * so running it again never overwrites the owner's changes.
+ * Loads the sample catalogue (SRS Appendix B). Only missing categories are added,
+ * and sample products only when there are no products at all, so running it
+ * again never overwrites or brings back anything the owner changed or deleted.
  * Nothing is marked postable: the owner decides what can go by India Post.
  */
 export async function seedCatalog(): Promise<{ categories: number; products: number }> {
@@ -20,6 +21,10 @@ export async function seedCatalog(): Promise<{ categories: number; products: num
       },
     })),
   )
+  // Sample products go only into an empty menu, so a product the owner deleted never comes back.
+  if (await c.products.findOne({}, { projection: { _id: 1 } })) {
+    return { categories: categoryResult.upsertedCount, products: 0 }
+  }
   const productResult = await c.products.bulkWrite(
     products.map(({ id, options = [], ...product }, i) => ({
       updateOne: {
