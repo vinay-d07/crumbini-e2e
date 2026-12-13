@@ -86,7 +86,7 @@ const PHONE = '(max-width: 700px)'
 const STEPS = ['Contact', 'Address', 'Delivery', 'Review', 'Payment'] as const
 const STEP_FIELDS = [
   ['name', 'phone', 'email'],
-  ['house', 'street', 'landmark', 'city', 'district', 'state', 'pincode'],
+  ['house', 'street', 'landmark', 'city', 'district', 'pincode'],
   ['date', 'slotId', 'note'],
 ]
 const stepUrl = (step: number) => (step === 1 ? '/checkout' : `/checkout?step=${step}`)
@@ -132,8 +132,10 @@ export function CheckoutForm() {
   const bagKey = JSON.stringify(lines.map(({ productId, selections, quantity }) => [productId, selections, quantity]))
   const phoneForCoupon = draft.phone
   const bengaluru = inBengaluru(draft.pincode)
-  // Outside Bengaluru the post is the only way, so the choice is not offered.
-  const method: DeliveryMethod = bengaluru ? draft.deliveryMethod : 'india_post'
+  // India Post is offered only when everything in the bag can be posted. Outside Bengaluru the
+  // post is the only way, so the choice is not offered there either.
+  const allPostable = lines.every((l) => l.product.postable)
+  const method: DeliveryMethod = !bengaluru ? 'india_post' : allPostable ? draft.deliveryMethod : 'porter'
   const area = areaOf(draft.pincode, method)
   const local = area === 'local'
   const leadTimeDays = longestLeadTime(lines.map((l) => l.product))
@@ -177,11 +179,11 @@ export function CheckoutForm() {
   })
   const addressComplete =
     hasPincode(values.pincode) && addressSchema.safeParse(values).success && values.city.trim().length >= 2 &&
-    values.district.trim().length >= 2 && values.state.trim().length >= 2 && (method !== 'porter' || pin !== null)
+    values.district.trim().length >= 2 && (method !== 'porter' || pin !== null)
 
-  // A whole pincode fills in the district and state (and city, if empty). Only boxes that are
+  // A whole pincode fills in the state, and the district (and city) if empty. Only boxes that are
   // empty, or that we filled ourselves for an earlier pincode, are changed.
-  const filled = useRef<Partial<Record<'district' | 'state' | 'city', string>>>({})
+  const filled = useRef<Partial<Record<'district' | 'city', string>>>({})
   const [pinLookup, setPinLookup] = useState<'idle' | 'busy' | 'filled'>('idle')
   const lookedUp = useRef('')
   const typedPincode = values.pincode.trim()
@@ -192,10 +194,14 @@ export function CheckoutForm() {
     setPinLookup('busy')
     void lookupPincode(typedPincode).then((info) => {
       if (stale) return
-      if (!info.found) return setPinLookup('idle')
+      // The state is no longer typed in, so it always follows the pincode.
+      if (!info.found) {
+        update({ state: '' })
+        return setPinLookup('idle')
+      }
       const now = useDraftStore.getState().draft
       const patch: Partial<CheckoutDraft> = {}
-      const take = (key: 'district' | 'state' | 'city', value: string) => {
+      const take = (key: 'district' | 'city', value: string) => {
         if (!value) return
         if (!now[key].trim() || now[key] === filled.current[key]) {
           patch[key] = value
@@ -204,7 +210,7 @@ export function CheckoutForm() {
       }
       const state = INDIAN_STATES.find((s) => s.toLowerCase() === info.state.toLowerCase())
       take('district', info.district)
-      if (state) take('state', state)
+      patch.state = state ?? ''
       if (deliveryArea(typedPincode) === 'local') take('city', 'Bengaluru')
       update(patch)
       setPinLookup('filled')
@@ -531,18 +537,9 @@ export function CheckoutForm() {
               <Field id="district" label="District" error={errors.district} required>
                 <input className="input" autoComplete="off" maxLength={60} required {...text('district')} />
               </Field>
-              <Field id="state" label="State" error={errors.state} required>
-                <select
-                  className="select" autoComplete="address-level1" required {...fieldProps('state', errors.state)}
-                  value={values.state} onChange={(e) => set('state', e.target.value)} onBlur={() => onBlur(values, 'state')}
-                >
-                  <option value="">Choose a state</option>
-                  {INDIAN_STATES.map((state) => <option key={state}>{state}</option>)}
-                </select>
-              </Field>
               <Field
                 id="pincode" label="PIN code" error={errors.pincode} required
-                hint={pinLookup === 'busy' ? 'Looking up your PIN code…' : pinLookup === 'filled' ? 'We filled in your district and state from it.' : undefined}
+                hint={pinLookup === 'busy' ? 'Looking up your PIN code…' : pinLookup === 'filled' ? 'We filled in your district from it.' : undefined}
               >
                 <input className="input" inputMode="numeric" autoComplete="postal-code" maxLength={6} required {...text('pincode')} />
               </Field>
@@ -555,7 +552,11 @@ export function CheckoutForm() {
           <fieldset className="card checkout-block" data-panel="3">
             <legend className="checkout-legend"><span>3</span> Delivery options</legend>
             <div className="checkout-groups">
-              {bengaluru ? (
+              {bengaluru && !allPostable ? (
+                <p className="notice">
+                  Something in your bag can only travel by Porter, so we deliver this order in Bengaluru by Porter.
+                </p>
+              ) : bengaluru ? (
                 <fieldset className="pdp-option">
                   <legend>How should we deliver?</legend>
                   <div className="slot-grid">
