@@ -82,10 +82,8 @@ export async function quoteDelivery(input: QuoteInput, settings: StoreSettings):
   } else {
     const info = await lookupPincode(pincode)
     const state = info?.state || input.state
-    if (!state.trim()) {
-      return { method: 'india_post', fee: 0, deliverable: false, km: null, zone: null, message: 'Add your state to see the postage.' }
-    }
-    zone = postZoneFromState(settings.indiaPost, state)
+    // With no state either, charge the far band rather than refuse the order.
+    zone = state.trim() ? postZoneFromState(settings.indiaPost, state) : 'far'
   }
   const grams = Math.max(input.weightGrams, 1)
   const fee = indiaPostFee(settings.indiaPost, zone, grams)
