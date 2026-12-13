@@ -336,3 +336,78 @@ form.stack > button[type='submit'] { justify-self: start; }
 /* Delete section under a product's edit form. */
 .danger-zone { margin-top: 28px; border-color: color-mix(in srgb, var(--red, #d12914) 35%, transparent); }
 .danger-zone .actions, .danger-zone form { justify-self: start; }
+
+/* ---------- Loading ---------- */
+/* A thin bar along the top of the window while a nav link's page loads. */
+.route-bar {
+  position: fixed; inset: 0 0 auto; z-index: 60; height: 3px; overflow: hidden; pointer-events: none;
+  background: color-mix(in srgb, var(--pink) 60%, transparent);
+  animation: fade-in 200ms 120ms both;
+}
+.route-bar::before {
+  content: ''; position: absolute; inset: 0 auto 0 0; width: 40%;
+  background: linear-gradient(90deg, transparent, var(--red) 30%, var(--red) 70%, transparent);
+  animation: route-run 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes route-run { from { translate: -100% 0; } to { translate: 260% 0; } }
+.admin-nav a { position: relative; }
+.nav-pending {
+  position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 2px var(--red); animation: nav-pulse 900ms ease-in-out infinite alternate;
+}
+@keyframes nav-pulse { from { opacity: 0.25; } to { opacity: 1; } }
+
+/* Skeleton pages, shown by loading.tsx while a page's data is fetched. Hidden for the first moment so quick pages do not flash. */
+.page-loading { animation: fade-in 240ms 150ms both; }
+@keyframes fade-in { from { opacity: 0; } }
+.sk {
+  display: block; border-radius: var(--r-sm);
+  background: linear-gradient(100deg, var(--latte) 40%, #fbf4ef 50%, var(--latte) 60%) 0 0 / 300% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.sk-title { width: 180px; height: 30px; }
+.sk-button { width: 120px; height: 40px; border-radius: var(--r-pill); }
+.sk-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.sk-chip { height: 36px; border-radius: var(--r-pill); }
+.sk-row, .sk-card { animation: rise 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(150ms + var(--i, 0) * 60ms); }
+@keyframes rise { from { opacity: 0; translate: 0 8px; } }
+.sk-row {
+  display: grid; grid-template-columns: 56px minmax(0, 1fr) 96px; gap: 16px; align-items: center; padding: 14px 18px;
+  background: var(--white); border: 1px solid var(--line); border-radius: var(--r-md);
+}
+.sk-thumb { width: 56px; height: 56px; }
+.sk-lines { display: grid; gap: 8px; }
+.sk-line { height: 14px; }
+.sk-small { height: 11px; }
+.sk-heading { height: 20px; margin-bottom: 6px; }
+.sk-pill { height: 30px; border-radius: var(--r-pill); }
+.sk-card { display: grid; gap: 12px; background: var(--white); border: 1px solid var(--line); }
+.sk-field { display: grid; gap: 8px; }
+.sk-input { height: 44px; border-radius: var(--r-sm); }
+.sk-split { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 800px) { .sk-split { grid-template-columns: minmax(0, 1fr); } }
+.page-loading-note {
+  display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 24px;
+  color: var(--muted); font-weight: 700;
+}
+.whisk-dots { display: inline-flex; gap: 5px; }
+.whisk-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--red); animation: hop 900ms ease-in-out infinite; }
+.whisk-dots i:nth-child(2) { animation-delay: 150ms; background: var(--pink); }
+.whisk-dots i:nth-child(3) { animation-delay: 300ms; }
+@keyframes hop { 0%, 60%, 100% { translate: 0 0; } 30% { translate: 0 -7px; } }
+@media (prefers-reduced-motion: reduce) {
+  .route-bar::before { animation: none; width: 100%; opacity: 0.6; }
+  .nav-pending, .sk, .whisk-dots i { animation: none; }
+  .sk-row, .sk-card { animation: fade-in 200ms both; }
+}
+
+/* Signing out: the page fades behind a short message until the sign-in page arrives. */
+.leaving {
+  position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--cream) 82%, transparent); backdrop-filter: blur(2px);
+  animation: fade-in 200ms both;
+}
+.leaving .page-loading-note { margin: 0; font-size: 1.05rem; color: var(--ink); }
+.login form[aria-busy='true'] .input { opacity: 0.6; transition: opacity 150ms; }
+@media (prefers-reduced-motion: reduce) { .leaving { animation: none; } }

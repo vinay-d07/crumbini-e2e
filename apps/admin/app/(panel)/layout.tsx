@@ -4,6 +4,7 @@ import logo from '@crumbini/ui/assets/brand/logo.svg'
 import { ConfirmProvider } from '@/components/Confirm'
 import { FlashToast } from '@/components/FlashToast'
 import { Nav } from '@/components/Nav'
+import { SignOutButton } from '@/components/SignOutButton'
 import { Toaster } from '@/components/Toaster'
 import { countUnverified } from '@crumbini/db'
 import { requireAdmin } from '@/lib/auth'
@@ -26,7 +27,7 @@ export default async function PanelLayout({ children }: { children: ReactNode })
             <Nav waiting={waiting} />
             <form action={signOut} className="admin-signout">
               <span className="muted admin-who">{admin.email}</span>
-              <button type="submit" className="btn btn-sm btn-quiet" title={`Signed in as ${admin.email}`}>Sign out</button>
+              <SignOutButton title={`Signed in as ${admin.email}`} />
             </form>
           </div>
         </header>

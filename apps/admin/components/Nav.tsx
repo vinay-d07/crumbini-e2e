@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link, { useLinkStatus } from 'next/link'
 import { usePathname } from 'next/navigation'
 
 const LINKS = [
@@ -13,6 +13,12 @@ const LINKS = [
   { href: '/enquiries', label: 'Enquiries' },
 ]
 
+/** While a nav link's page is loading: a bar runs along the top and the pill pulses. */
+function Pending() {
+  const { pending } = useLinkStatus()
+  return pending ? <><span className="route-bar" aria-hidden="true" /><span className="nav-pending" aria-hidden="true" /></> : null
+}
+
 export function Nav({ waiting = 0 }: { waiting?: number }) {
   const pathname = usePathname()
   const isCurrent = (href: string) =>
@@ -23,6 +29,7 @@ export function Nav({ waiting = 0 }: { waiting?: number }) {
         {LINKS.map((link) => (
           <li key={link.href}>
             <Link href={link.href} aria-current={isCurrent(link.href) ? 'page' : undefined}>
+              <Pending />
               {link.label}
               {link.href === '/' && waiting > 0 && (
                 <span className="nav-count" aria-label={`, ${waiting} waiting for payment check`}>{waiting}</span>
