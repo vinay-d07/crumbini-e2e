@@ -107,11 +107,10 @@ describe('checkout validation', () => {
   it('refuses same-day delivery', () => {
     expect(local.safeParse({ ...good, date: '2026-11-28' }).success).toBe(false)
   })
-  it('needs a district and state, and no date or slot, outside Bengaluru', () => {
+  it('needs a district but no state, date or slot, outside Bengaluru', () => {
     const missing = away.safeParse({ ...good, pincode: '411001', district: '', state: '' })
     expect(!missing.success && fieldErrors(missing.error)).toEqual({
       district: 'Add your district.',
-      state: 'Choose your state.',
     })
     const parsed = away.parse({ ...good, pincode: '411001', state: 'Maharashtra', date: 'junk', slotId: 'junk' })
     expect([parsed.date, parsed.slotId]).toEqual(['', ''])
